@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#121318">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Depot">
+  <title>Depot Jon</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="ptr" class="ptr" aria-hidden="true"><div class="ptr-spinner"></div><span id="ptr-text">Zum Aktualisieren ziehen</span></div>
+
+  <main id="scroller" class="scroller">
+    <!-- Einrichtung -->
+    <section id="view-setup" class="view" hidden>
+      <h1 class="title">Willkommen</h1>
+      <p class="muted">Verbinde die App einmalig mit deinem Backend. Beides findest du im Apps-Script-Projekt.</p>
+      <form id="setup-form" class="card form">
+        <label>Backend-URL (Web-App)
+          <input id="setup-url" type="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off" required>
+        </label>
+        <label>Zugangscode
+          <input id="setup-token" type="text" autocomplete="off" autocapitalize="off" required>
+        </label>
+        <button class="btn primary" type="submit">Verbinden</button>
+        <p id="setup-msg" class="msg"></p>
+      </form>
+    </section>
+
+    <!-- Übersicht -->
+    <section id="view-home" class="view" hidden>
+      <header class="head">
+        <h1 class="title">Depot</h1>
+        <span id="stand" class="muted small"></span>
+      </header>
+      <div class="hero card">
+        <span class="muted small">Gesamtwert</span>
+        <div id="h-total" class="big">—</div>
+        <div class="hero-row">
+          <span id="h-day" class="badge">—</span>
+          <span class="muted small">heute</span>
+          <span id="h-gain" class="badge">—</span>
+          <span class="muted small">seit Kauf</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Aufteilung</h2></div>
+        <div class="alloc">
+          <svg id="donut" viewBox="0 0 120 120" class="donut" role="img" aria-label="Aufteilung nach Anlageklasse"></svg>
+          <ul id="alloc-legend" class="legend"></ul>
+        </div>
+      </div>
+
+      <div class="card" id="home-risk">
+        <div class="card-head"><h2>Risiko-Check</h2><button class="link" data-goto="risk">Alle ansehen</button></div>
+        <div id="home-risk-list"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Gewichtung</h2></div>
+        <div id="weights"></div>
+      </div>
+    </section>
+
+    <!-- Positionen -->
+    <section id="view-pos" class="view" hidden>
+      <header class="head">
+        <h1 class="title">Positionen</h1>
+        <button id="btn-new" class="btn small">+ Neu</button>
+      </header>
+      <div id="pos-list" class="list"></div>
+    </section>
+
+    <!-- Risiko -->
+    <section id="view-risk" class="view" hidden>
+      <header class="head"><h1 class="title">Risiko</h1></header>
+      <p class="muted small">Risikopunkte 0–100 aus Gewicht, Verlust seit Kauf, Schwankung, Spekulation, großem Buchgewinn und Alter deiner These-Prüfung. Regeln, keine Empfehlung.</p>
+      <div class="card spek">
+        <span class="muted small">Spekulativer Anteil (Ziel max. 10 %)</span>
+        <div id="spek" class="mid">—</div>
+      </div>
+      <div id="risk-list"></div>
+    </section>
+
+    <!-- Einstellungen -->
+    <section id="view-settings" class="view" hidden>
+      <header class="head"><h1 class="title">Einstellungen</h1></header>
+      <div class="card form">
+        <label>Backend-URL<input id="set-url" type="url" autocomplete="off"></label>
+        <label>Zugangscode<input id="set-token" type="text" autocomplete="off" autocapitalize="off"></label>
+        <button id="set-save" class="btn primary">Speichern</button>
+        <p id="set-msg" class="msg"></p>
+      </div>
+      <div class="card">
+        <h2>Risikoregeln</h2>
+        <ul class="rules">
+          <li>Einzelwert über 10 % Gewicht: +25, über 7 %: +15</li>
+          <li>Seit Kauf über 30 % im Minus: +30, über 15 %: +20, über 5 %: +10</li>
+          <li>Schwankung hoch: +25, mittel: +10</li>
+          <li>Spekulativ: +10</li>
+          <li>Über 50 % im Plus bei mind. 5 % Gewicht: +10</li>
+          <li>These nie oder vor über 6 Monaten geprüft: +10</li>
+          <li>Ab 50 „Prüfen“, ab 25 „Beobachten“, sonst „OK“</li>
+        </ul>
+      </div>
+      <p class="muted small center">Kurse: Yahoo Finance, ca. 15 Min. verzögert. Keine Anlageberatung.</p>
+    </section>
+  </main>
+
+  <!-- Detail / Bearbeiten -->
+  <div id="sheet-bg" class="sheet-bg" hidden></div>
+  <div id="sheet" class="sheet" hidden role="dialog" aria-modal="true" aria-labelledby="d-name">
+    <div class="sheet-grip"></div>
+    <div class="sheet-head">
+      <h2 id="d-name">Position</h2>
+      <button id="d-close" class="link">Schließen</button>
+    </div>
+    <div id="d-stats" class="stats"></div>
+    <div id="d-risk"></div>
+    <form id="d-form" class="form">
+      <label>Name<input id="f-name" type="text" required></label>
+      <div class="row2">
+        <label>Art
+          <select id="f-kat"><option>ETF</option><option>Aktie</option><option>Krypto</option></select>
+        </label>
+        <label>Schwankung
+          <select id="f-risiko"><option>niedrig</option><option>mittel</option><option>hoch</option></select>
+        </label>
+      </div>
+      <div class="row2">
+        <label>Stück<input id="f-stueck" type="number" step="any" min="0" inputmode="decimal" required></label>
+        <label>Einstandskurs €<input id="f-einstand" type="number" step="any" min="0" inputmode="decimal" required></label>
+      </div>
+      <label>Kurs-Symbol (Yahoo)<input id="f-symbol" type="text" autocapitalize="characters" placeholder="z. B. EUNL.DE, AAPL, BTC-EUR"></label>
+      <label class="check"><input id="f-spek" type="checkbox"> Spekulativ</label>
+      <label>Meine These<textarea id="f-these" rows="3"></textarea></label>
+      <label>These bricht, wenn …<textarea id="f-bruch" rows="3"></textarea></label>
+      <label class="check"><input id="f-geprueft" type="checkbox"> These heute geprüft</label>
+      <button class="btn primary" type="submit">Speichern</button>
+      <button id="d-delete" class="btn danger" type="button">Position löschen</button>
+      <p id="d-msg" class="msg"></p>
+    </form>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <nav class="tabbar" id="tabbar">
+    <button data-tab="home" class="tab active"><svg viewBox="0 0 24 24"><path d="M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z"/></svg>Übersicht</button>
+    <button data-tab="pos" class="tab"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8v4h2V3h-8v2h4l-6 6-4-4-8 8z"/></svg>Positionen</button>
+    <button data-tab="risk" class="tab"><svg viewBox="0 0 24 24"><path d="M12 2 1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V9h2v4z"/></svg>Risiko</button>
+    <button data-tab="settings" class="tab"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.3 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.3-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>Mehr</button>
+  </nav>
+
+  <script src="app.js"></script>
+</body>
+</html>
