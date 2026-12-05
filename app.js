@@ -109,27 +109,29 @@ function compute(s) {
   };
 }
 
+const RCAT = { Gewicht: '#4f8cff', Verlust: '#ff6b5b', Schwankung: '#f5b942', Spekulation: '#f7931a', Buchgewinn: '#3ddc84', These: '#9aa0b0', 'JP Morgan': '#c77dff' };
 function riskOf(r) {
-  let score = 0; const why = [];
+  let score = 0; const why = [], parts = [];
+  const add = (cat, pts, text) => { score += pts; why.push(text); parts.push({ cat, pts, text }); };
   const einzel = r.kategorie !== 'ETF';
-  if (einzel && r.anteil > 10) { score += 25; why.push('über 10 % Gewicht'); }
-  else if (einzel && r.anteil > 7) { score += 15; why.push('über 7 % Gewicht'); }
-  if (r.perf <= -30) { score += 30; why.push('über 30 % im Minus'); }
-  else if (r.perf <= -15) { score += 20; why.push('über 15 % im Minus'); }
-  else if (r.perf <= -5) { score += 10; why.push('im Minus'); }
-  if (r.risiko === 'hoch') { score += 25; why.push('hohe Schwankung'); }
-  else if (r.risiko === 'mittel') { score += 10; why.push('mittlere Schwankung'); }
-  if (r.spekulativ) { score += 10; why.push('spekulativ'); }
-  if (r.perf >= 50 && r.anteil >= 5) { score += 10; why.push('großer Buchgewinn'); }
+  if (einzel && r.anteil > 10) add('Gewicht', 25, 'über 10 % Gewicht');
+  else if (einzel && r.anteil > 7) add('Gewicht', 15, 'über 7 % Gewicht');
+  if (r.perf <= -30) add('Verlust', 30, 'über 30 % im Minus');
+  else if (r.perf <= -15) add('Verlust', 20, 'über 15 % im Minus');
+  else if (r.perf <= -5) add('Verlust', 10, 'im Minus');
+  if (r.risiko === 'hoch') add('Schwankung', 25, 'hohe Schwankung');
+  else if (r.risiko === 'mittel') add('Schwankung', 10, 'mittlere Schwankung');
+  if (r.spekulativ) add('Spekulation', 10, 'spekulativ');
+  if (r.perf >= 50 && r.anteil >= 5) add('Buchgewinn', 10, 'großer Buchgewinn');
   const tage = r.geprueft ? (Date.now() - new Date(r.geprueft + 'T00:00:00Z').getTime()) / 864e5 : Infinity;
-  if (!r.geprueft) { score += 10; why.push('These noch nicht geprüft'); }
-  else if (tage > 183) { score += 10; why.push('These über 6 Monate alt'); }
+  if (!r.geprueft) add('These', 10, 'These noch nicht geprüft');
+  else if (tage > 183) add('These', 10, 'These über 6 Monate alt');
   // JP Morgan: Einstufung und Kursziel (von dir eingetragen)
-  if (r.jpm === 'Underweight') { score += 20; why.push('JPM: Underweight'); }
-  else if (r.jpm === 'Neutral') { score += 5; why.push('JPM: Neutral'); }
-  if (r.jpmZiel && r.kurs > r.jpmZiel) { score += 10; why.push('Kurs über JPM-Kursziel'); }
+  if (r.jpm === 'Underweight') add('JP Morgan', 20, 'JPM: Underweight');
+  else if (r.jpm === 'Neutral') add('JP Morgan', 5, 'JPM: Neutral');
+  if (r.jpmZiel && r.kurs > r.jpmZiel) add('JP Morgan', 10, 'Kurs über JPM-Kursziel');
   const jpmTage = r.jpmDatum ? (Date.now() - new Date(r.jpmDatum + 'T00:00:00Z').getTime()) / 864e5 : 0;
-  if (r.jpm && jpmTage > 183) { score += 5; why.push('JPM-Einschätzung über 6 Monate alt'); }
+  if (r.jpm && jpmTage > 183) add('JP Morgan', 5, 'JPM-Einschätzung über 6 Monate alt');
   score = Math.min(100, score);
   const status = score >= 50 ? 'Prüfen' : score >= 25 ? 'Beobachten' : 'OK';
   let hint = 'These ab und zu prüfen, sonst nichts tun.';
@@ -143,7 +145,7 @@ function riskOf(r) {
   if (r.jpm) {
     jpmText = r.jpm + (r.jpmZiel ? ' · Ziel ' + eur(r.jpmZiel) + (r.kurs ? ' (' + sPct((r.jpmZiel / r.kurs - 1) * 100) + ' Potenzial)' : '') : '') + ' · Stand ' + dDate(r.jpmDatum);
   } else if (r.kategorie === 'Aktie') jpmText = '— noch nicht eingetragen';
-  return { id: r.id, name: r.name, score, status, why: why.join(' · '), hint, these: r.these, bruch: r.bruch, geprueft: r.geprueft, anteil: r.anteil, jpmText };
+  return { id: r.id, name: r.name, kurz: r.kurz, kategorie: r.kategorie, perf: r.perf, score, status, why: why.join(' · '), parts, hint, these: r.these, bruch: r.bruch, geprueft: r.geprueft, anteil: r.anteil, jpm: r.jpm, jpmText };
 }
 const statusCls = (s) => (s === 'Prüfen' ? 'neg' : s === 'Beobachten' ? 'warn' : 'pos');
 const statusColor = (s) => (s === 'Prüfen' ? 'var(--red)' : s === 'Beobachten' ? 'var(--amber)' : 'var(--green)');
@@ -222,10 +224,8 @@ function render() {
     list.append(it);
   });
 
-  // Risiko-Liste
-  $('spek').textContent = pct1(c.spek); $('spek').style.color = c.spek > 10 ? 'var(--red)' : '';
-  const rl = $('risk-list'); rl.replaceChildren();
-  c.risiko.forEach((r) => rl.append(riskCard(r)));
+  // Risiko-Tab
+  renderRisk(c);
 
   renderAnalyse(c);
 }
@@ -398,19 +398,114 @@ $('plan-form').addEventListener('submit', (e) => {
   LS.set('dj_plan', plan); LS.set('dj_tax', tax); render(); toast('Gespeichert');
 });
 
+function scoreBar(parts) {
+  const bar = el('div', 'sbar');
+  parts.forEach((p) => { const i = el('i'); i.style.width = Math.min(100, p.pts) + '%'; i.style.background = RCAT[p.cat]; bar.append(i); });
+  return bar;
+}
+function riskDetails(r, box) {
+  box.append(el('span', 'risk-hint', r.hint));
+  if (r.parts.length) {
+    const ul = el('ul', 'parts');
+    r.parts.forEach((p) => { const li = el('li'); const sw = el('span', 'sw'); sw.style.background = RCAT[p.cat]; li.append(sw, el('span', null, p.text), el('span', 'val', '+' + p.pts)); ul.append(li); });
+    box.append(ul);
+  }
+  const line = (label, text) => { const q = el('span', 'risk-line'); q.append(el('b', null, label + ' '), document.createTextNode(text || '— noch nicht eingetragen')); box.append(q); };
+  line('These:', r.these); line('Bricht, wenn:', r.bruch);
+  if (r.jpmText) line('JP Morgan:', r.jpmText);
+  box.append(el('span', 'risk-line', 'Zuletzt geprüft: ' + dDate(r.geprueft)));
+}
 function riskCard(r) {
   const card = el('div', 'risk'); card.style.borderLeftColor = statusColor(r.status);
   const head = el('div', 'risk-head');
-  head.append(el('span', 'risk-name', r.name), el('span', 'badge ' + statusCls(r.status), r.status + ' · ' + r.score + ' Punkte'));
-  card.append(head);
-  if (r.why) card.append(el('span', 'risk-why', r.why));
-  card.append(el('span', 'risk-hint', r.hint));
-  const line = (label, text) => { const p = el('span', 'risk-line'); p.append(el('b', null, label + ' '), document.createTextNode(text || '— noch nicht eingetragen')); card.append(p); };
-  line('These:', r.these); line('Bricht, wenn:', r.bruch);
-  if (r.jpmText) line('JP Morgan:', r.jpmText);
-  card.append(el('span', 'risk-line', 'Zuletzt geprüft: ' + dDate(r.geprueft)));
-  card.addEventListener('click', () => openSheet(r.id));
+  head.append(el('span', 'risk-name', r.name), el('span', 'badge ' + statusCls(r.status), r.status + ' · ' + r.score));
+  card.append(head, scoreBar(r.parts));
+  riskDetails(r, card);
   return card;
+}
+function riskRow(r) {
+  const wrap = el('div', 'rrow');
+  const top = el('button', 'rrow-top');
+  const dot = el('span', 'dot'); dot.style.background = statusColor(r.status); dot.style.marginLeft = '0';
+  const nm = el('span', 'rrow-name', r.kurz || r.name);
+  const sc = el('span', 'rrow-score ' + statusCls(r.status), String(r.score));
+  const chev = el('span', 'chev', '›');
+  top.append(dot, nm, scoreBar(r.parts), sc, chev);
+  const det = el('div', 'rrow-det'); det.hidden = true;
+  riskDetails(r, det);
+  const edit = el('button', 'btn small', 'Position öffnen'); edit.addEventListener('click', () => openSheet(r.id)); det.append(edit);
+  top.addEventListener('click', () => { det.hidden = !det.hidden; wrap.classList.toggle('open', !det.hidden); });
+  wrap.append(top, det);
+  return wrap;
+}
+
+// Branchen: Aktien per ISIN, ETFs mit ungefähren Indexgewichten (Näherung)
+const BRANCHE = { US92826C8394: 'Finanzen', US02079K3059: 'Tech & Kommunikation', US0320951017: 'Tech & Kommunikation', US0231351067: 'Konsum', US65339F1012: 'Versorger', DK0062498333: 'Gesundheit', US67066G1040: 'Tech & Kommunikation', US7731211089: 'Industrie & Raumfahrt', US67577C1053: 'Gesundheit' };
+const ETF_BRANCHEN = {
+  IE00B4L5Y983: { 'Tech & Kommunikation': 34, Finanzen: 16, Gesundheit: 10, 'Industrie & Raumfahrt': 11, Konsum: 16, Energie: 4, Versorger: 3 },
+  IE00B4K48X80: { Finanzen: 22, 'Industrie & Raumfahrt': 17, Gesundheit: 14, Konsum: 18, 'Tech & Kommunikation': 11, Energie: 5, Versorger: 4 },
+  IE00BKM4GZ66: { 'Tech & Kommunikation': 33, Finanzen: 22, Konsum: 17, 'Industrie & Raumfahrt': 8, Rohstoffe: 7, Energie: 4 }
+};
+ETF_BRANCHEN.IE00B1YZSC51 = ETF_BRANCHEN.IE00B4K48X80;
+function branchenOf(r) {
+  if (r.kategorie === 'Krypto') return { Krypto: 100 };
+  const isin = (r.isin || '').toUpperCase();
+  if (ETF_BRANCHEN[isin]) { const m = { ...ETF_BRANCHEN[isin] }; const rest = 100 - Object.values(m).reduce((a, b) => a + b, 0); if (rest > 0) m.Sonstige = rest; return m; }
+  return { [BRANCHE[isin] || 'Sonstige']: 100 };
+}
+// Faustregel für den Krisentest: wie stark eine Position bei -20 % Markt ungefähr fällt
+const KRISE = (r) => (r.kategorie === 'Krypto' ? 2.5 : r.kategorie === 'ETF' ? 1 : r.risiko === 'hoch' ? 1.6 : r.risiko === 'mittel' ? 1.2 : 0.9);
+
+function renderRisk(c) {
+  // Kennzahlen
+  const verteil = (fn) => { const m = {}; c.rows.forEach((r) => Object.entries(fn(r)).forEach(([k, p]) => { m[k] = (m[k] || 0) + (r.wert * p) / 100; })); return Object.entries(m).map(([k, w]) => ({ k, a: c.total ? (w / c.total) * 100 : 0 })).sort((a, b) => b.a - a.a); };
+  const br = verteil(branchenOf), la = verteil(laenderOf);
+  const tech = (br.find((x) => x.k === 'Tech & Kommunikation') || { a: 0 }).a;
+  const usa = (la.find((x) => x.k === 'USA') || { a: 0 }).a;
+  const einzelMax = c.rows.filter((r) => r.kategorie !== 'ETF').sort((a, b) => b.anteil - a.anteil)[0];
+  const krise = c.rows.reduce((a, r) => a + r.wert * 0.2 * KRISE(r), 0);
+  const km = $('risk-kpis'); km.replaceChildren();
+  const kpi = (label, value, bad, sub) => { const d = el('div', 'stat'); d.append(el('span', null, label), el('b', bad ? 'neg' : null, value)); if (sub) d.append(el('span', null, sub)); km.append(d); };
+  kpi('Krisentest: Markt −20 %', '−' + eur0(krise), false, 'ca. ' + pct1(c.total ? (krise / c.total) * 100 : 0) + ' deines Depots');
+  kpi('Spekulativ', pct1(c.spek), c.spek > 10, 'Ziel max. 10 %');
+  kpi('USA-Anteil', pct1(usa), usa > 65, 'Warnung ab 65 %');
+  kpi('Tech & Kommunikation', pct1(tech), tech > 35, 'Warnung ab 35 %');
+  if (einzelMax) kpi('Größte Einzelposition', pct1(einzelMax.anteil), einzelMax.anteil > 10, einzelMax.kurz || einzelMax.name);
+  kpi('Positionen „Prüfen“', String(c.risiko.filter((r) => r.status === 'Prüfen').length), false, 'von ' + c.risiko.length);
+
+  // To-dos
+  const todos = [];
+  c.risiko.filter((r) => r.perf <= -20).forEach((r) => todos.push({ p: 1, t: `${r.kurz || r.name}: These prüfen – ${sPct(r.perf)} seit Kauf. Gilt sie noch? Wenn nein, verkaufen und Verlust verrechnen.`, id: r.id }));
+  c.risiko.filter((r) => r.jpm === 'Underweight').forEach((r) => todos.push({ p: 1, t: `${r.kurz || r.name}: JP Morgan rät zum Untergewichten – nicht aufstocken.`, id: r.id }));
+  if (c.spek > 10) todos.push({ p: 1, t: `Spekulativer Anteil ${pct1(c.spek)} – über 10 %: spekulative Werte nicht aufstocken.` });
+  c.risiko.filter((r) => r.perf >= 50 && r.anteil >= 6).forEach((r) => todos.push({ p: 2, t: `${r.kurz || r.name}: ${sPct(r.perf)} im Plus bei ${pct1(r.anteil)} – Gewinn absichern (Stop-Loss oder Teilverkauf) erwägen.`, id: r.id }));
+  if (usa > 65 || tech > 35) todos.push({ p: 2, t: `Klumpen: ${usa > 65 ? 'USA ' + pct1(usa) : ''}${usa > 65 && tech > 35 ? ', ' : ''}${tech > 35 ? 'Tech ' + pct1(tech) : ''} – neues Geld nicht in US-Tech-Einzelwerte.` });
+  const ohneThese = c.risiko.filter((r) => !r.geprueft).length;
+  if (ohneThese) todos.push({ p: 3, t: `${ohneThese} Thesen noch nie geprüft – einmal durchgehen und „These heute geprüft“ abhaken.` });
+  const ohneJpm = c.rows.filter((r) => r.kategorie === 'Aktie' && !r.jpm).length;
+  if (ohneJpm) todos.push({ p: 3, t: `JP-Morgan-Einstufung für ${ohneJpm} Aktien eintragen.` });
+  const tl = $('todo-list'); tl.replaceChildren();
+  todos.sort((a, b) => a.p - b.p).slice(0, 6).forEach((x) => {
+    const b = el('button', 'todo'); const d = el('span', 'dot'); d.style.marginLeft = '0';
+    d.style.background = x.p === 1 ? 'var(--red)' : x.p === 2 ? 'var(--amber)' : 'var(--muted)';
+    b.append(d, el('span', null, x.t)); if (x.id) b.addEventListener('click', () => openSheet(x.id)); tl.append(b);
+  });
+  if (!todos.length) tl.append(el('p', 'empty', 'Nichts zu tun – alles im grünen Bereich.'));
+
+  // Branchen
+  const bl = $('branche-list'); bl.replaceChildren();
+  const bmax = Math.max(1, ...br.map((x) => x.a));
+  br.forEach((x) => {
+    const row = el('div', 'wrow'); const bar = el('div', 'wbar'); const fill = el('i');
+    fill.style.width = (x.a / bmax) * 100 + '%'; fill.style.background = x.k === 'Tech & Kommunikation' && x.a > 35 ? 'var(--amber)' : 'var(--c-etf)';
+    bar.append(fill); row.append(el('span', 'n', x.k), bar, el('span', 'p', pct1(x.a))); bl.append(row);
+  });
+
+  // Legende + kompakte Liste
+  const lg = $('rcat-legend'); lg.replaceChildren();
+  Object.entries(RCAT).forEach(([k, col]) => { const s = el('span', 'lg'); const sw = el('span', 'sw'); sw.style.background = col; s.append(sw, document.createTextNode(k)); lg.append(s); });
+  const rl = $('risk-list'); rl.replaceChildren();
+  c.risiko.forEach((r) => rl.append(riskRow(r)));
 }
 
 /* ================= Navigation ================= */

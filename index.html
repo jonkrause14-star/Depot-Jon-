@@ -82,12 +82,30 @@
     <!-- Risiko -->
     <section id="view-risk" class="view" hidden>
       <header class="head"><h1 class="title">Risiko</h1></header>
-      <p class="muted small">Risikopunkte 0–100 aus Gewicht, Verlust seit Kauf, Schwankung, Spekulation, großem Buchgewinn und Alter deiner These-Prüfung. Regeln, keine Empfehlung.</p>
-      <div class="card spek">
-        <span class="muted small">Spekulativer Anteil (Ziel max. 10 %)</span>
-        <div id="spek" class="mid">—</div>
+
+      <div class="card">
+        <div class="card-head"><h2>Das solltest du tun</h2></div>
+        <div id="todo-list"></div>
       </div>
-      <div id="risk-list"></div>
+
+      <div class="card">
+        <div class="card-head"><h2>Depot-Risiko</h2></div>
+        <div id="risk-kpis" class="stats"></div>
+        <p class="muted small">Krisentest = Faustregel: ETFs fallen wie der Markt, Aktien je nach Schwankung 0,9- bis 1,6-mal so stark, Krypto 2,5-mal. Echte Werte (Volatilität, maximaler Rückgang) folgen mit den Kursverläufen.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Positionen</h2></div>
+        <div id="rcat-legend" class="lgrow"></div>
+        <div id="risk-list"></div>
+        <p class="muted small">Punkte 0–100, Balken zeigt woher sie kommen. Ab 50 „Prüfen“, ab 25 „Beobachten“. Regeln, keine Empfehlung.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Branchen</h2></div>
+        <div id="branche-list"></div>
+        <p class="muted small">ETFs mit ungefähren Indexgewichten (Näherung).</p>
+      </div>
     </section>
 
     <!-- Analyse -->

@@ -140,3 +140,27 @@ textarea { resize: vertical; }
 .seg button.active { background: var(--fg); color: var(--bg); }
 .stack { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--card2); }
 .stack > i { display: block; height: 100%; }
+
+.sbar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: var(--card2); flex: 1; min-width: 60px; }
+.sbar > i { display: block; height: 100%; }
+.risk .sbar { flex: none; }
+.rrow { border-bottom: 1px solid var(--line); }
+.rrow:last-child { border-bottom: 0; }
+.rrow-top { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 0; text-align: left; }
+.rrow-name { width: 104px; flex: none; font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rrow-score { width: 30px; text-align: right; font-weight: 800; font-variant-numeric: tabular-nums; }
+.rrow-score.neg { color: var(--red); } .rrow-score.warn { color: var(--amber); } .rrow-score.pos { color: var(--green); }
+.chev { color: var(--muted); font-size: 20px; transition: transform .15s; width: 10px; }
+.rrow.open .chev { transform: rotate(90deg); }
+.rrow-det { display: flex; flex-direction: column; gap: 8px; padding: 0 0 14px 18px; }
+.parts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; font-size: 13px; color: var(--muted); }
+.parts li { display: flex; align-items: center; gap: 8px; }
+.parts .sw, .lg .sw { width: 9px; height: 9px; border-radius: 3px; flex: none; display: inline-block; }
+.parts .val { margin-left: auto; font-weight: 700; color: var(--fg); }
+.lgrow { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: var(--muted); }
+.lg { display: inline-flex; align-items: center; gap: 5px; }
+.todo { display: flex; align-items: flex-start; gap: 10px; width: 100%; text-align: left; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15px; line-height: 1.35; }
+.todo:last-child { border-bottom: 0; }
+.todo .dot { margin-top: 6px; flex: none; }
+.stat b.neg { color: var(--red); }
+#branche-list .wrow, #land-list .wrow { grid-template-columns: 132px 1fr 52px; }
