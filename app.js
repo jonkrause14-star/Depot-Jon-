@@ -321,7 +321,7 @@ async function loadVerlauf(r) {
     const data = await api({ action: 'verlauf', range: r });
     if (!data.punkte) throw new Error('keine Daten');
     remote[r] = data; LS.set('dj_verlauf_' + r, data); delete remoteFail[r];
-    drawChart();
+    render();
   } catch (err) { remoteFail[r] = err.message; drawChart(); }
 }
 const RANGES = { '1W': 7, '2W': 14, '3M': 91, '1J': 365, '5J': 1826 };
@@ -505,6 +505,20 @@ function renderRisk(c) {
   kpi('USA-Anteil', pct1(usa), usa > 65, 'Warnung ab 65 %');
   kpi('Tech & Kommunikation', pct1(tech), tech > 35, 'Warnung ab 35 %');
   if (einzelMax) kpi('Größte Einzelposition', pct1(einzelMax.anteil), einzelMax.anteil > 10, einzelMax.kurz || einzelMax.name);
+  // Echte Kennzahlen aus den Kursverläufen (Backend-Aktion "verlauf")
+  ['1y', '5y'].forEach((r) => { if (!remote[r] && !remoteFail[r]) loadVerlauf(r); });
+  const statsOf = (pts, perYear) => {
+    if (!pts || pts.length < 10) return null;
+    const ret = (key) => pts.slice(1).map((p, i) => p[key] / pts[i][key] - 1);
+    const vol = (arr) => { const m = arr.reduce((a, b) => a + b, 0) / arr.length; return Math.sqrt(arr.reduce((a, b) => a + (b - m) ** 2, 0) / (arr.length - 1)) * Math.sqrt(perYear) * 100; };
+    const dd = (key) => { let peak = -Infinity, worst = 0; pts.forEach((p) => { peak = Math.max(peak, p[key]); worst = Math.min(worst, p[key] / peak - 1); }); return worst * 100; };
+    return { vol: vol(ret('w')), volW: vol(ret('world')), dd: dd('w'), ddW: dd('world') };
+  };
+  const j1 = statsOf(remote['1y'] && remote['1y'].punkte, 252), j5 = statsOf(remote['5y'] && remote['5y'].punkte, 52);
+  if (j1) kpi('Schwankung (1 Jahr)', pct1(j1.vol), j1.vol > j1.volW * 1.3, 'MSCI World: ' + pct1(j1.volW));
+  else kpi('Schwankung (1 Jahr)', '—', false, 'erscheint nach dem Backend-Update');
+  if (j5) kpi('Max. Rückgang (5 Jahre)', pct1(j5.dd).replace('-', '−'), j5.dd < j5.ddW * 1.3, 'MSCI World: ' + pct1(j5.ddW).replace('-', '−'));
+  else kpi('Max. Rückgang (5 Jahre)', '—', false, 'erscheint nach dem Backend-Update');
   kpi('Positionen „Prüfen“', String(c.risiko.filter((r) => r.status === 'Prüfen').length), false, 'von ' + c.risiko.length);
 
   // To-dos
