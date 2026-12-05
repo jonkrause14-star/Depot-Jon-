@@ -7,6 +7,43 @@
  * Aufruf aus der App: action=verlauf&range=1mo|3mo|1y|5y
  */
 
+/* Ersetzt handle_ aus der Datei "Depot" (diese Datei wird danach geladen und gewinnt).
+   Gleich wie vorher, nur mit der zusätzlichen Aktion "verlauf". So musst du "Depot" nicht ändern. */
+function handle_(p) {
+  try {
+    const token = PropertiesService.getScriptProperties().getProperty('TOKEN');
+    if (!token) return json_({ error: 'Backend noch nicht eingerichtet – setup() ausführen.' });
+    if (String(p.token || '') !== token) return json_({ error: 'Falscher Zugangscode' });
+
+    switch (p.action) {
+      case 'all': {
+        const positionen = readPositionen_();
+        const kurse = getKurse_(positionen.map(function (x) { return x.symbol; }).filter(String));
+        return json_({ positionen: positionen, kurse: kurse, zeit: new Date().toISOString() });
+      }
+      case 'save': {
+        const pos = typeof p.position === 'string' ? JSON.parse(p.position) : p.position;
+        savePosition_(pos);
+        return json_({ ok: true, positionen: readPositionen_() });
+      }
+      case 'delete': {
+        deletePosition_(String(p.id || ''));
+        return json_({ ok: true, positionen: readPositionen_() });
+      }
+      case 'kurs': {
+        return json_({ kurse: getKurse_([String(p.symbol || '')]) });
+      }
+      case 'verlauf': {
+        return json_(verlauf_(p));
+      }
+      default:
+        return json_({ error: 'Unbekannte Aktion' });
+    }
+  } catch (err) {
+    return json_({ error: String(err && err.message ? err.message : err) });
+  }
+}
+
 const VERLAUF_BENCHMARK = 'EUNL.DE';
 const VERLAUF_RANGES = { '1mo': '1d', '3mo': '1d', '1y': '1d', '5y': '1wk' };
 
