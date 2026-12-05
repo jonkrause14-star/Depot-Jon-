@@ -326,17 +326,33 @@ function drawChart() {
   if (pts.length < 2) { chg.textContent = ''; $('chart-info').textContent = `Für diesen Zeitraum ist erst ${pts.length} Tag gespeichert – ab jetzt kommt bei jeder Aktualisierung ein Tag dazu.${luecke}`; return; }
   const s0 = pts[0], s1 = pts[pts.length - 1];
   const dG = (s1.w - s1.e) - (s0.w - s0.e), dP = s0.w ? (dG / s0.w) * 100 : 0;
-  chg.replaceChildren(badge(sEur(dG) + ' (' + sPct(dP) + ')', dG), el('span', 'muted small', ' Kursgewinn im Zeitraum, ohne Einzahlungen'));
-  const vals = pts.map((p) => p.w), eins = pts.map((p) => p.e);
-  const min = Math.min(...vals, ...eins) * 0.98, max = Math.max(...vals, ...eins) * 1.02;
+  // Beide Linien in % seit Beginn des Zeitraums: Depot ohne Einzahlungen, MSCI World über den ETF-Kurs
+  const dep = pts.map((p) => (s0.w ? (((p.w - p.e) - (s0.w - s0.e)) / s0.w) * 100 : 0));
+  const hatWorld = pts.every((p) => p.world) && s0.world;
+  const wld = hatWorld ? pts.map((p) => (p.world / s0.world - 1) * 100) : [];
+  const all = [0, ...dep, ...wld];
+  let min = Math.min(...all), max = Math.max(...all);
+  const pad = Math.max(0.5, (max - min) * 0.1); min -= pad; max += pad;
   const x = (i) => P + (i / (pts.length - 1)) * (W - 2 * P);
   const y = (v) => H - P - ((v - min) / (max - min)) * (H - 2 * P);
   const path = (arr) => arr.map((v, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1)).join(' ');
-  const mk = (d, stroke, dash) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.setAttribute('stroke', stroke); p.setAttribute('stroke-width', '2'); if (dash) p.setAttribute('stroke-dasharray', '4 4'); svg.append(p); };
-  mk(path(eins), 'var(--muted)', true);
-  mk(path(vals), 'var(--green)');
+  const mk = (d, stroke, dash, w) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.setAttribute('stroke', stroke); p.setAttribute('stroke-width', w || '2'); p.setAttribute('stroke-linejoin', 'round'); if (dash) p.setAttribute('stroke-dasharray', '3 4'); svg.append(p); };
+  mk(`M${P} ${y(0).toFixed(1)} L${W - P} ${y(0).toFixed(1)}`, 'var(--line)', true, '1');
+  mk(path(dep), 'var(--green)', false, '2.5');
+  if (hatWorld) mk(path(wld), 'var(--c-etf)', false, '2');
+  const dW = hatWorld ? wld[wld.length - 1] : null;
+  chg.replaceChildren(
+    badge('Depot ' + sPct(dP), dP),
+    ...(hatWorld ? [el('span', null, ' '), Object.assign(badge('MSCI World ' + sPct(dW), dW), { style: 'color: var(--c-etf); background: rgba(79,140,255,.14)' })] : [])
+  );
+  const lg = el('div', 'lgrow');
+  const item = (col, t) => { const sp = el('span', 'lg'); const sw = el('span', 'sw'); sw.style.background = col; sp.append(sw, document.createTextNode(t)); return sp; };
+  lg.append(item('var(--green)', 'Dein Depot (ohne Einzahlungen)'));
+  if (hatWorld) lg.append(item('var(--c-etf)', 'MSCI World'));
+  chg.append(lg);
   const a = pts[0], b = pts[pts.length - 1];
-  $('chart-info').textContent = `${dDate(a.d)}: ${eur0(a.w)} → ${dDate(b.d)}: ${eur0(b.w)}  ·  gestrichelt = eingezahlt.${luecke}`;
+  const vorne = hatWorld ? (dP >= dW ? ` Du liegst ${sPct(dP - dW).replace('+', '')}-Punkte vorne.` : ` Du liegst ${sPct(dP - dW).replace('−', '')}-Punkte hinten.`) : '';
+  $('chart-info').textContent = `${dDate(a.d)} → ${dDate(b.d)}: Wert ${eur0(a.w)} → ${eur0(b.w)}, Kursgewinn ${sEur(dG)}.${vorne}${luecke}`;
 }
 
 function saveSnapshot(c) {

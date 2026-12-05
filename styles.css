@@ -164,3 +164,4 @@ textarea { resize: vertical; }
 .todo .dot { margin-top: 6px; flex: none; }
 .stat b.neg { color: var(--red); }
 #branche-list .wrow, #land-list .wrow { grid-template-columns: 132px 1fr 52px; }
+#chart-chg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } #chart-chg .lgrow { width: 100%; }
