@@ -134,3 +134,9 @@ textarea { resize: vertical; }
 .tab { padding: 2px 4px; }
 .legend li .val.muted { color: var(--muted); }
 #view-analyse .wbar { flex: none; }
+
+.seg { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; background: var(--card2); border-radius: 10px; padding: 3px; }
+.seg button { padding: 7px 0; border-radius: 8px; font-size: 14px; font-weight: 700; color: var(--muted); }
+.seg button.active { background: var(--fg); color: var(--bg); }
+.stack { display: flex; height: 14px; border-radius: 7px; overflow: hidden; background: var(--card2); }
+.stack > i { display: block; height: 100%; }

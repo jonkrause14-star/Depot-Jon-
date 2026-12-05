@@ -44,10 +44,18 @@ const ETF_LAENDER = {
   'IE00B1YZSC51': { 'Großbritannien': 22, Frankreich: 16, Schweiz: 15, Deutschland: 14, Niederlande: 7, Spanien: 4.5, Schweden: 5, 'Dänemark': 4, Italien: 4 },
   'IE00BKM4GZ66': { China: 25, Indien: 20, Taiwan: 19, 'Südkorea': 11, Brasilien: 4, 'Saudi-Arabien': 3.5, 'Südafrika': 3, Mexiko: 2 } // MSCI EM IMI
 };
+const ETF_REST = { 'IE00B4L5Y983': 'Sonstige Industrieländer', 'IE00B4K48X80': 'Sonstige Europa', 'IE00B1YZSC51': 'Sonstige Europa', 'IE00BKM4GZ66': 'Sonstige Schwellenländer' };
+const KONTINENT = {
+  USA: 'Nordamerika', Kanada: 'Nordamerika', Mexiko: 'Nordamerika',
+  Brasilien: 'Südamerika',
+  Deutschland: 'Europa', Frankreich: 'Europa', 'Großbritannien': 'Europa', Schweiz: 'Europa', Niederlande: 'Europa', Spanien: 'Europa', Schweden: 'Europa', 'Dänemark': 'Europa', Italien: 'Europa', Irland: 'Europa', Finnland: 'Europa', Norwegen: 'Europa', Belgien: 'Europa', 'Österreich': 'Europa', 'Sonstige Europa': 'Europa', 'Sonstige Industrieländer': 'Europa',
+  Japan: 'Asien', China: 'Asien', Indien: 'Asien', Taiwan: 'Asien', 'Südkorea': 'Asien', 'Saudi-Arabien': 'Asien', 'Sonstige Schwellenländer': 'Asien',
+  'Südafrika': 'Afrika', Australien: 'Ozeanien'
+};
 function laenderOf(r) {
   if (r.kategorie === 'Krypto') return { 'Ohne Land (Krypto)': 100 };
   const isin = (r.isin || '').toUpperCase();
-  if (ETF_LAENDER[isin]) { const m = { ...ETF_LAENDER[isin] }; const rest = 100 - Object.values(m).reduce((a, b) => a + b, 0); if (rest > 0) m['Sonstige'] = rest; return m; }
+  if (ETF_LAENDER[isin]) { const m = { ...ETF_LAENDER[isin] }; const rest = 100 - Object.values(m).reduce((a, b) => a + b, 0); if (rest > 0) m[ETF_REST[isin] || 'Sonstige'] = rest; return m; }
   if (r.kategorie === 'ETF') return { 'Unbekannt (ETF)': 100 };
   return { [ISIN_LAND[isin.slice(0, 2)] || 'Unbekannt']: 100 };
 }
@@ -264,6 +272,18 @@ function renderAnalyse(c) {
     fill.style.width = (x.a / lmax) * 100 + '%'; fill.style.background = x.l === 'USA' ? 'var(--amber)' : 'var(--c-etf)';
     bar.append(fill); row.append(el('span', 'n', x.l), bar, el('span', 'p', pct1(x.a))); lw.append(row);
   });
+  // Kontinente
+  const kont = {};
+  lr.forEach((x) => { const k = x.l.startsWith('Ohne Land') ? 'Ohne Kontinent (Krypto)' : KONTINENT[x.l] || 'Unbekannt'; kont[k] = (kont[k] || 0) + x.a; });
+  const KC = { Nordamerika: '#f5b942', Europa: '#4f8cff', Asien: '#3ddc84', 'Südamerika': '#c77dff', Afrika: '#ff8fab', Ozeanien: '#2ec4b6', 'Ohne Kontinent (Krypto)': '#f7931a', Unbekannt: '#9aa0b0' };
+  const kl = $('kont-list'); kl.replaceChildren();
+  const kr = Object.entries(kont).sort((a, b) => b[1] - a[1]);
+  const stack = $('kont-stack'); stack.replaceChildren();
+  kr.forEach(([k, a]) => {
+    const seg = el('i'); seg.style.width = a + '%'; seg.style.background = KC[k] || '#9aa0b0'; stack.append(seg);
+    const li = el('li'); const sw = el('span', 'sw'); sw.style.background = KC[k] || '#9aa0b0';
+    li.append(sw, el('span', null, k), el('span', 'val', pct1(a))); kl.append(li);
+  });
   const usa = (lr.find((x) => x.l === 'USA') || { a: 0 }).a;
   $('land-fazit').textContent = usa > 65 ? `USA-Anteil ${pct1(usa)}: starkes Klumpenrisiko USA. Neues Geld eher in Europa/EM.` : `USA-Anteil ${pct1(usa)}. Der MSCI World allein hätte etwa 72 %.`;
 
@@ -291,12 +311,22 @@ function renderAnalyse(c) {
   renderTax(c);
 }
 
+let range = LS.get('dj_range', '3M');
+const RANGES = { '1W': 7, '2W': 14, '3M': 91, '1J': 365, '5J': 1826 };
+document.querySelectorAll('#ranges button').forEach((b) => b.addEventListener('click', () => { range = b.dataset.r; LS.set('dj_range', range); drawChart(); }));
 function drawChart() {
   const svg = $('chart'); svg.replaceChildren();
   const NS = 'http://www.w3.org/2000/svg';
   const W = 320, H = 140, P = 6;
-  const pts = hist.slice(-365);
-  if (pts.length < 2) { $('chart-info').textContent = `Erst ${pts.length} Tag gespeichert. Ab morgen entsteht hier deine Kurve (ein Wert pro Tag beim Aktualisieren).`; return; }
+  document.querySelectorAll('#ranges button').forEach((b) => b.classList.toggle('active', b.dataset.r === range));
+  const von = new Date(Date.now() - RANGES[range] * 864e5).toISOString().slice(0, 10);
+  const pts = hist.filter((h) => h.d >= von);
+  const chg = $('chart-chg');
+  const luecke = hist.length && hist[0].d > von ? ` Daten gibt es erst seit ${dDate(hist[0].d)}.` : '';
+  if (pts.length < 2) { chg.textContent = ''; $('chart-info').textContent = `Für diesen Zeitraum ist erst ${pts.length} Tag gespeichert – ab jetzt kommt bei jeder Aktualisierung ein Tag dazu.${luecke}`; return; }
+  const s0 = pts[0], s1 = pts[pts.length - 1];
+  const dG = (s1.w - s1.e) - (s0.w - s0.e), dP = s0.w ? (dG / s0.w) * 100 : 0;
+  chg.replaceChildren(badge(sEur(dG) + ' (' + sPct(dP) + ')', dG), el('span', 'muted small', ' Kursgewinn im Zeitraum, ohne Einzahlungen'));
   const vals = pts.map((p) => p.w), eins = pts.map((p) => p.e);
   const min = Math.min(...vals, ...eins) * 0.98, max = Math.max(...vals, ...eins) * 1.02;
   const x = (i) => P + (i / (pts.length - 1)) * (W - 2 * P);
@@ -306,7 +336,7 @@ function drawChart() {
   mk(path(eins), 'var(--muted)', true);
   mk(path(vals), 'var(--green)');
   const a = pts[0], b = pts[pts.length - 1];
-  $('chart-info').textContent = `${dDate(a.d)}: ${eur0(a.w)} → ${dDate(b.d)}: ${eur0(b.w)}  ·  gestrichelt = eingezahlt`;
+  $('chart-info').textContent = `${dDate(a.d)}: ${eur0(a.w)} → ${dDate(b.d)}: ${eur0(b.w)}  ·  gestrichelt = eingezahlt.${luecke}`;
 }
 
 function saveSnapshot(c) {

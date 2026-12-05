@@ -102,8 +102,16 @@
 
       <div class="card">
         <div class="card-head"><h2>Wertverlauf</h2></div>
+        <div id="ranges" class="seg"><button data-r="1W">1W</button><button data-r="2W">2W</button><button data-r="3M">3M</button><button data-r="1J">1J</button><button data-r="5J">5J</button></div>
+        <div id="chart-chg"></div>
         <svg id="chart" viewBox="0 0 320 140" class="chart" role="img" aria-label="Depotwert im Zeitverlauf"></svg>
         <p id="chart-info" class="muted small"></p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Kontinente</h2></div>
+        <div id="kont-stack" class="stack"></div>
+        <ul id="kont-list" class="legend"></ul>
       </div>
 
       <div class="card">
