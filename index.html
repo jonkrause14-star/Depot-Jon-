@@ -59,6 +59,15 @@
         </div>
       </div>
 
+      <div class="card" id="home-ki">
+        <div class="card-head"><h2>KI-Abhängigkeit</h2><span class="muted small">live</span></div>
+        <div id="ki-pct" class="mid">—</div>
+        <div class="wbar"><i id="ki-bar"></i></div>
+        <p id="ki-eur" class="small"></p>
+        <div id="ki-list"></div>
+        <p class="muted small">Geschätzter Anteil je Position, der vom KI-Boom abhängt (z. B. Nvidia 90 %, MSCI World 25 %), gewichtet mit den aktuellen Kursen. Pro Position unter „KI-Anteil“ änderbar.</p>
+      </div>
+
       <div class="card" id="home-risk">
         <div class="card-head"><h2>Risiko-Check</h2><button class="link" data-goto="risk">Alle ansehen</button></div>
         <div id="home-risk-list"></div>
@@ -236,6 +245,7 @@
       <label>Meine These<textarea id="f-these" rows="3"></textarea></label>
       <label>These bricht, wenn …<textarea id="f-bruch" rows="3"></textarea></label>
       <label class="check"><input id="f-geprueft" type="checkbox"> These heute geprüft</label>
+      <label>KI-Anteil in % (wie stark hängt die Position am KI-Boom?)<input id="f-ki" type="number" step="any" min="0" max="100" inputmode="decimal"></label>
       <span class="muted small">JP-Morgan-Einschätzung (aus Analystenberichten/News)</span>
       <div class="row2">
         <label>Einstufung

@@ -165,3 +165,4 @@ textarea { resize: vertical; }
 .stat b.neg { color: var(--red); }
 #branche-list .wrow, #land-list .wrow { grid-template-columns: 132px 1fr 52px; }
 #chart-chg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; } #chart-chg .lgrow { width: 100%; }
+#ki-list .wrow { grid-template-columns: 150px 1fr 52px; cursor: pointer; }

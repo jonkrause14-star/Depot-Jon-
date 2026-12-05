@@ -52,6 +52,18 @@ const KONTINENT = {
   Japan: 'Asien', China: 'Asien', Indien: 'Asien', Taiwan: 'Asien', 'Südkorea': 'Asien', 'Saudi-Arabien': 'Asien', 'Sonstige Schwellenländer': 'Asien',
   'Südafrika': 'Afrika', Australien: 'Ozeanien'
 };
+// KI-Abhängigkeit: geschätzter Anteil des Geschäfts/Index, der vom KI-Boom abhängt (in %, pro Position änderbar)
+const KI_DEFAULT = {
+  IE00B4L5Y983: 25, IE00B4K48X80: 8, IE00B1YZSC51: 8, IE00BKM4GZ66: 25, // World, Europe, EM (KI-lastige Indexschwergewichte)
+  US67066G1040: 90, US02079K3059: 50, US0231351067: 40, US0320951017: 40, US65339F1012: 15, US92826C8394: 5, US7731211089: 5, DK0062498333: 0, US67577C1053: 0
+};
+const kiOf = (r) => { const e = extra[r.id]; if (e && e.ki != null && e.ki !== '') return Number(e.ki); if (r.kategorie === 'Krypto') return 0; return KI_DEFAULT[(r.isin || '').toUpperCase()] ?? 0; };
+function kiStats(c) {
+  const rows = c.rows.map((r) => ({ r, ki: kiOf(r), eur: (r.wert * kiOf(r)) / 100 })).sort((a, b) => b.eur - a.eur);
+  const eur = rows.reduce((a, x) => a + x.eur, 0);
+  return { rows, eur, pct: c.total ? (eur / c.total) * 100 : 0 };
+}
+
 function laenderOf(r) {
   if (r.kategorie === 'Krypto') return { 'Ohne Land (Krypto)': 100 };
   const isin = (r.isin || '').toUpperCase();
@@ -193,6 +205,21 @@ function render() {
     fill.style.width = (r.anteil / max) * 100 + '%'; fill.style.background = KAT_COLOR[r.kategorie] || 'var(--c-aktie)';
     bar.append(fill); row.append(el('span', 'n', r.kurz || r.name), bar, el('span', 'p', pct1(r.anteil)));
     w.append(row);
+  });
+
+  // KI-Abhängigkeit (live mit aktuellen Kursen)
+  const ki = kiStats(c);
+  $('ki-pct').textContent = c.rows.length ? pct1(ki.pct) : '—';
+  $('ki-pct').style.color = ki.pct > 40 ? 'var(--red)' : ki.pct > 25 ? 'var(--amber)' : 'var(--green)';
+  $('ki-eur').textContent = c.rows.length ? `${eur0(ki.eur)} deines Depots hängen am KI-Boom. Fallen KI-Werte um 30 %, wären das ca. −${eur0(ki.eur * 0.3)}.` : '';
+  $('ki-bar').style.width = Math.min(100, ki.pct) + '%';
+  $('ki-bar').style.background = $('ki-pct').style.color;
+  const kl2 = $('ki-list'); kl2.replaceChildren();
+  ki.rows.filter((x) => x.eur > 0).slice(0, 6).forEach((x) => {
+    const row = el('div', 'wrow'); const bar = el('div', 'wbar'); const fill = el('i');
+    fill.style.width = (ki.eur ? (x.eur / ki.eur) * 100 : 0) + '%'; fill.style.background = 'var(--c-etf)';
+    bar.append(fill); row.append(el('span', 'n', (x.r.kurz || x.r.name) + ' · ' + x.ki + ' %'), bar, el('span', 'p', pct1(ki.eur ? (x.eur / ki.eur) * 100 : 0)));
+    row.addEventListener('click', () => openSheet(x.r.id)); kl2.append(row);
   });
 
   // Risiko auf Übersicht
@@ -504,6 +531,8 @@ function renderRisk(c) {
   kpi('Spekulativ', pct1(c.spek), c.spek > 10, 'Ziel max. 10 %');
   kpi('USA-Anteil', pct1(usa), usa > 65, 'Warnung ab 65 %');
   kpi('Tech & Kommunikation', pct1(tech), tech > 35, 'Warnung ab 35 %');
+  const kiS = kiStats(c);
+  kpi('KI-Abhängigkeit', pct1(kiS.pct), kiS.pct > 40, 'Warnung ab 40 %');
   if (einzelMax) kpi('Größte Einzelposition', pct1(einzelMax.anteil), einzelMax.anteil > 10, einzelMax.kurz || einzelMax.name);
   // Echte Kennzahlen aus den Kursverläufen (Backend-Aktion "verlauf")
   ['1y', '5y'].forEach((r) => { if (!remote[r] && !remoteFail[r]) loadVerlauf(r); });
@@ -528,6 +557,8 @@ function renderRisk(c) {
   if (c.spek > 10) todos.push({ p: 1, t: `Spekulativer Anteil ${pct1(c.spek)} – über 10 %: spekulative Werte nicht aufstocken.` });
   c.risiko.filter((r) => r.perf >= 50 && r.anteil >= 6).forEach((r) => todos.push({ p: 2, t: `${r.kurz || r.name}: ${sPct(r.perf)} im Plus bei ${pct1(r.anteil)} – Gewinn absichern (Stop-Loss oder Teilverkauf) erwägen.`, id: r.id }));
   if (usa > 65 || tech > 35) todos.push({ p: 2, t: `Klumpen: ${usa > 65 ? 'USA ' + pct1(usa) : ''}${usa > 65 && tech > 35 ? ', ' : ''}${tech > 35 ? 'Tech ' + pct1(tech) : ''} – neues Geld nicht in US-Tech-Einzelwerte.` });
+  const kiP = kiStats(c).pct;
+  if (kiP > 40) todos.push({ p: 2, t: `KI-Abhängigkeit ${pct1(kiP)} – über 40 %: neues Geld nicht in KI-Werte, eher in Europa/EM oder andere Branchen.` });
   const ohneThese = c.risiko.filter((r) => !r.geprueft).length;
   if (ohneThese) todos.push({ p: 3, t: `${ohneThese} Thesen noch nie geprüft – einmal durchgehen und „These heute geprüft“ abhaken.` });
   const ohneJpm = c.rows.filter((r) => r.kategorie === 'Aktie' && !r.jpm).length;
@@ -593,6 +624,7 @@ function openSheet(id) {
   $('f-these').value = r ? r.these || '' : '';
   $('f-bruch').value = r ? r.bruch || '' : '';
   $('f-geprueft').checked = false;
+  $('f-ki').value = r ? kiOf(r) : '';
   $('f-jpm').value = r ? r.jpm || '' : '';
   $('f-jpm-ziel').value = r && r.jpmZiel ? r.jpmZiel : '';
   $('f-jpm-datum').value = r ? r.jpmDatum || '' : '';
@@ -621,7 +653,7 @@ $('d-form').addEventListener('submit', async (e) => {
   try {
     const res = await api({ action: 'save', position: pos }, true);
     const sid = pos.id || ((res.positionen || []).find((p) => p.name === pos.name) || {}).id;
-    if (sid) { extra[sid] = { jpm: pos.jpm, jpmZiel: pos.jpmZiel, jpmDatum: pos.jpmDatum }; LS.set('dj_extra', extra); }
+    if (sid) { extra[sid] = { jpm: pos.jpm, jpmZiel: pos.jpmZiel, jpmDatum: pos.jpmDatum, ki: $('f-ki').value === '' ? null : Number($('f-ki').value) }; LS.set('dj_extra', extra); }
     state = { ...(state || {}), positionen: res.positionen };
     LS.set('dj_cache', state);
     render(); closeSheet(); toast('Gespeichert');
