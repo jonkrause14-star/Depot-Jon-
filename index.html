@@ -90,6 +90,59 @@
       <div id="risk-list"></div>
     </section>
 
+    <!-- Analyse -->
+    <section id="view-analyse" class="view" hidden>
+      <header class="head"><h1 class="title">Analyse</h1></header>
+
+      <div class="card">
+        <div class="card-head"><h2>Vergleich mit dem MSCI World</h2></div>
+        <ul id="bm-list" class="legend"></ul>
+        <p id="bm-fazit" class="muted small"></p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Wertverlauf</h2></div>
+        <svg id="chart" viewBox="0 0 320 140" class="chart" role="img" aria-label="Depotwert im Zeitverlauf"></svg>
+        <p id="chart-info" class="muted small"></p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Länder</h2></div>
+        <div id="land-list"></div>
+        <p id="land-fazit" class="muted small"></p>
+        <p class="muted small">ETFs mit ungefähren Indexgewichten (Näherung), Aktien nach Firmensitz.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Sparplan</h2></div>
+        <p id="plan-head" class="small"></p>
+        <ul id="plan-list" class="legend"></ul>
+        <p class="muted small">Neues Geld geht dorthin, wo die ETFs am weitesten unter deinem Ziel liegen – so gleichst du aus, ohne zu verkaufen. Ziele unter „Mehr“ änderbar.</p>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>Steuer-Freibetrag</h2></div>
+        <span id="tax-used" class="small"></span>
+        <div class="wbar"><i id="tax-bar" style="background:var(--green)"></i></div>
+        <ul id="tax-list" class="legend"></ul>
+        <div id="tax-entries"></div>
+        <form id="tax-form" class="form">
+          <div class="row2">
+            <label>Datum<input id="t-datum" type="date"></label>
+            <label>Art
+              <select id="t-art"><option value="ETF">Aktien-ETF</option><option value="Aktie">Aktie</option><option value="Dividende">Dividende/Zinsen</option></select>
+            </label>
+          </div>
+          <div class="row2">
+            <label>Wertpapier<input id="t-name" type="text" placeholder="z. B. MSCI World"></label>
+            <label>Gewinn/Verlust €<input id="t-gewinn" type="number" step="any" inputmode="decimal" placeholder="−50 bei Verlust"></label>
+          </div>
+          <button class="btn" type="submit">Verkauf/Dividende eintragen</button>
+        </form>
+        <p class="muted small">* Vereinfachte Rechnung: Aktien-ETFs zu 70 % steuerpflichtig (Teilfreistellung), Aktienverluste nur mit Aktiengewinnen verrechenbar. Krypto zählt nicht hierzu. Keine Steuerberatung.</p>
+      </div>
+    </section>
+
     <!-- Einstellungen -->
     <section id="view-settings" class="view" hidden>
       <header class="head"><h1 class="title">Einstellungen</h1></header>
@@ -99,6 +152,18 @@
         <button id="set-save" class="btn primary">Speichern</button>
         <p id="set-msg" class="msg"></p>
       </div>
+      <form id="plan-form" class="card form">
+        <h2>Sparplan &amp; Steuer</h2>
+        <label>Sparrate pro Monat €<input id="p-rate" type="number" step="any" min="0" inputmode="decimal"></label>
+        <span class="muted small">Zielaufteilung innerhalb der ETFs (in %)</span>
+        <div class="row3">
+          <label>World<input id="p-world" type="number" step="any" min="0" inputmode="decimal"></label>
+          <label>EM<input id="p-em" type="number" step="any" min="0" inputmode="decimal"></label>
+          <label>Europe<input id="p-europe" type="number" step="any" min="0" inputmode="decimal"></label>
+        </div>
+        <label>Freistellungsauftrag €<input id="p-frei" type="number" step="any" min="0" inputmode="decimal"></label>
+        <button class="btn primary" type="submit">Speichern</button>
+      </form>
       <div class="card">
         <h2>Risikoregeln</h2>
         <ul class="rules">
@@ -108,6 +173,7 @@
           <li>Spekulativ: +10</li>
           <li>Über 50 % im Plus bei mind. 5 % Gewicht: +10</li>
           <li>These nie oder vor über 6 Monaten geprüft: +10</li>
+          <li>JP Morgan Underweight: +20, Neutral: +5, Kurs über JPM-Kursziel: +10, Einschätzung älter als 6 Monate: +5</li>
           <li>Ab 50 „Prüfen“, ab 25 „Beobachten“, sonst „OK“</li>
         </ul>
       </div>
@@ -144,6 +210,14 @@
       <label>Meine These<textarea id="f-these" rows="3"></textarea></label>
       <label>These bricht, wenn …<textarea id="f-bruch" rows="3"></textarea></label>
       <label class="check"><input id="f-geprueft" type="checkbox"> These heute geprüft</label>
+      <span class="muted small">JP-Morgan-Einschätzung (aus Analystenberichten/News)</span>
+      <div class="row2">
+        <label>Einstufung
+          <select id="f-jpm"><option value="">—</option><option>Overweight</option><option>Neutral</option><option>Underweight</option></select>
+        </label>
+        <label>Kursziel in €<input id="f-jpm-ziel" type="number" step="any" min="0" inputmode="decimal"></label>
+      </div>
+      <label>Stand der Einschätzung<input id="f-jpm-datum" type="date"></label>
       <button class="btn primary" type="submit">Speichern</button>
       <button id="d-delete" class="btn danger" type="button">Position löschen</button>
       <p id="d-msg" class="msg"></p>
@@ -156,6 +230,7 @@
     <button data-tab="home" class="tab active"><svg viewBox="0 0 24 24"><path d="M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z"/></svg>Übersicht</button>
     <button data-tab="pos" class="tab"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8v4h2V3h-8v2h4l-6 6-4-4-8 8z"/></svg>Positionen</button>
     <button data-tab="risk" class="tab"><svg viewBox="0 0 24 24"><path d="M12 2 1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V9h2v4z"/></svg>Risiko</button>
+    <button data-tab="analyse" class="tab"><svg viewBox="0 0 24 24"><path d="M4 20h16v2H2V2h2zm3-3V9h3v8zm5 0V5h3v12zm5 0v-6h3v6z"/></svg>Analyse</button>
     <button data-tab="settings" class="tab"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.3 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.3-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>Mehr</button>
   </nav>
 

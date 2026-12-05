@@ -128,3 +128,9 @@ textarea { resize: vertical; }
 .toast { position: fixed; left: 50%; bottom: calc(var(--safe-bottom) + 84px); transform: translateX(-50%); background: var(--card2); color: var(--fg);
   padding: 10px 16px; border-radius: 12px; font-size: 14px; font-weight: 600; z-index: 40; box-shadow: 0 6px 24px rgba(0,0,0,.4); max-width: 90vw; text-align: center; }
 .empty { color: var(--muted); font-size: 14px; padding: 6px 0; }
+
+.chart { width: 100%; height: auto; display: block; }
+.row3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+.tab { padding: 2px 4px; }
+.legend li .val.muted { color: var(--muted); }
+#view-analyse .wbar { flex: none; }

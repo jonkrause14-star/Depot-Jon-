@@ -1,6 +1,6 @@
 // Speichert die App-Dateien, damit sie schnell und auch offline startet.
 // Kurse kommen immer frisch vom Backend.
-const CACHE = 'depot-jon-v1';
+const CACHE = 'depot-jon-v2';
 const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
