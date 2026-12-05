@@ -312,6 +312,18 @@ function renderAnalyse(c) {
 }
 
 let range = LS.get('dj_range', '3M');
+const YRANGE = { '1W': '1mo', '2W': '1mo', '3M': '3mo', '1J': '1y', '5J': '5y' };
+const remote = {}, remoteFail = {};
+['1mo', '3mo', '1y', '5y'].forEach((r) => { const c = LS.get('dj_verlauf_' + r, null); if (c && Date.now() - new Date(c.zeit).getTime() < 6 * 3600e3) remote[r] = c; });
+async function loadVerlauf(r) {
+  remoteFail[r] = 'lädt';
+  try {
+    const data = await api({ action: 'verlauf', range: r });
+    if (!data.punkte) throw new Error('keine Daten');
+    remote[r] = data; LS.set('dj_verlauf_' + r, data); delete remoteFail[r];
+    drawChart();
+  } catch (err) { remoteFail[r] = err.message; drawChart(); }
+}
 const RANGES = { '1W': 7, '2W': 14, '3M': 91, '1J': 365, '5J': 1826 };
 document.querySelectorAll('#ranges button').forEach((b) => b.addEventListener('click', () => { range = b.dataset.r; LS.set('dj_range', range); drawChart(); }));
 function drawChart() {
@@ -320,9 +332,15 @@ function drawChart() {
   const W = 320, H = 140, P = 6;
   document.querySelectorAll('#ranges button').forEach((b) => b.classList.toggle('active', b.dataset.r === range));
   const von = new Date(Date.now() - RANGES[range] * 864e5).toISOString().slice(0, 10);
-  const pts = hist.filter((h) => h.d >= von);
+  // Echte Verläufe vom Backend (heutige Stückzahlen × historische Kurse); sonst die lokal gespeicherten Tage
+  const yr = YRANGE[range];
+  const rem = remote[yr];
+  if (!rem && !remoteFail[yr]) loadVerlauf(yr);
+  const echt = rem && rem.punkte && rem.punkte.length > 1;
+  const pts = echt ? rem.punkte.filter((h) => h.d >= von).map((h) => ({ d: h.d, w: h.w, e: 0, world: h.world })) : hist.filter((h) => h.d >= von);
   const chg = $('chart-chg');
-  const luecke = hist.length && hist[0].d > von ? ` Daten gibt es erst seit ${dDate(hist[0].d)}.` : '';
+  const luecke = echt ? (rem.fehlend && rem.fehlend.length ? ` Ohne: ${rem.fehlend.join(', ')}.` : '') + ' Berechnet mit deinen heutigen Stückzahlen.'
+    : (remoteFail[yr] === 'lädt' ? ' Lade Kursverlauf …' : hist.length && hist[0].d > von ? ` Daten gibt es erst seit ${dDate(hist[0].d)} (Backend-Verlauf noch nicht eingerichtet).` : '');
   if (pts.length < 2) { chg.textContent = ''; $('chart-info').textContent = `Für diesen Zeitraum ist erst ${pts.length} Tag gespeichert – ab jetzt kommt bei jeder Aktualisierung ein Tag dazu.${luecke}`; return; }
   const s0 = pts[0], s1 = pts[pts.length - 1];
   const dG = (s1.w - s1.e) - (s0.w - s0.e), dP = s0.w ? (dG / s0.w) * 100 : 0;
@@ -347,12 +365,12 @@ function drawChart() {
   );
   const lg = el('div', 'lgrow');
   const item = (col, t) => { const sp = el('span', 'lg'); const sw = el('span', 'sw'); sw.style.background = col; sp.append(sw, document.createTextNode(t)); return sp; };
-  lg.append(item('var(--green)', 'Dein Depot (ohne Einzahlungen)'));
+  lg.append(item('var(--green)', echt ? 'Deine heutigen Positionen' : 'Dein Depot (ohne Einzahlungen)'));
   if (hatWorld) lg.append(item('var(--c-etf)', 'MSCI World'));
   chg.append(lg);
   const a = pts[0], b = pts[pts.length - 1];
   const vorne = hatWorld ? (dP >= dW ? ` Du liegst ${sPct(dP - dW).replace('+', '')}-Punkte vorne.` : ` Du liegst ${sPct(dP - dW).replace('−', '')}-Punkte hinten.`) : '';
-  $('chart-info').textContent = `${dDate(a.d)} → ${dDate(b.d)}: Wert ${eur0(a.w)} → ${eur0(b.w)}, Kursgewinn ${sEur(dG)}.${vorne}${luecke}`;
+  $('chart-info').textContent = `${dDate(a.d)} → ${dDate(b.d)}: Wert ${eur0(a.w)} → ${eur0(b.w)}, ${echt ? 'Veränderung' : 'Kursgewinn'} ${sEur(dG)}.${vorne}${luecke}`;
 }
 
 function saveSnapshot(c) {
