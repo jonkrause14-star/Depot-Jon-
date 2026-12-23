@@ -26,7 +26,7 @@ const KAT_COLOR = { ETF: 'var(--c-etf)', Aktie: 'var(--c-aktie)', Krypto: 'var(-
 /* ================= Zusatzdaten (nur auf diesem Gerät) ================= */
 // JPM-Einschätzungen je Position, Wertverlauf, Steuer-Einträge, Sparplan-Einstellungen
 // Private Daten (Dividenden, Käufe, Bargeld …) stehen NICHT im Code. Sie kommen mit dem Zugangscode aus der Google-Tabelle.
-const PRIV_LEER = { cash: [], kaeufe: {}, kaufSchaetz: {}, realisiert: [], zinsen: [], gebuehren: 0, kestBezahlt: 0, steuersatz: 0.26375, vorab: {}, dividenden: [], kiDefault: {}, divDefault: {}, hist: [] };
+const PRIV_LEER = { cash: [], kaeufe: {}, kaufSchaetz: {}, realisiert: [], geschlossen: [], zinsen: [], gebuehren: 0, kestBezahlt: 0, steuersatz: 0.26375, vorab: {}, dividenden: [], kiDefault: {}, divDefault: {}, hist: [] };
 let PRIV = { ...PRIV_LEER, ...LS.get('dj_privat', {}) };
 let extra = LS.get('dj_extra', {});          // { [id]: { jpm, jpmZiel, jpmDatum } }
 let hist = LS.get('dj_hist', null);          // [{ d, w, e, world }]
@@ -242,8 +242,9 @@ function render() {
 // Bargeld (Konten außerhalb des Depots)
 let cash = LS.get('dj_cash', null) || PRIV.cash.map((x) => ({ ...x }));
 function kaufFlows(r) {
-  if (PRIV.kaeufe[r.id]) return PRIV.kaeufe[r.id].map(([d, v]) => ({ d, v: -v, exakt: true }));
   const own = (extra[r.id] || {}).kauf;
+  // Einträge [Datum, Betrag, geschätzt?]; negative Beträge sind Verkäufe. Ein eigenes Kaufdatum ersetzt nur geschätzte Daten.
+  if (PRIV.kaeufe[r.id]) return PRIV.kaeufe[r.id].map(([d, v, g]) => ({ d: g && own ? own : d, v: -v, exakt: !g || !!own }));
   const d = own || PRIV.kaufSchaetz[r.id] || '2025-06-01';
   return [{ d, v: -(Number(r.stueck) * Number(r.einstand)), exakt: !!own }];
 }
@@ -266,13 +267,14 @@ function kennzahlen(c, jahr) {
   const steuern = (divBrutto - divNetto) + (!jahr || jahr === 2024 ? PRIV.kestBezahlt : 0) + (!jahr ? PRIV.gebuehren : 0);
   const investiert = c.total - c.gewinn;
   const out = { investiert, kurs: c.gewinn, kursPct: c.gewinnPct, real, divNetto, divBrutto, zinsen, steuern };
-  out.gesamt = (jahr ? 0 : c.gewinn) + real + divNetto + zinsen - (jahr ? 0 : PRIV.gebuehren + PRIV.kestBezahlt);
+  out.gesamt = (jahr ? 0 : c.gewinn) + real + divNetto + zinsen - (jahr ? 0 : PRIV.kestBezahlt) /* Gebühren stecken schon in Einstand und realisierten Ergebnissen */;
   // IZF über alles: Käufe raus, Dividenden/Zinsen/realisierte Ergebnisse rein, heutiger Depotwert rein
   const flows = [];
   let geschaetzt = 0;
   c.rows.forEach((r) => { kaufFlows(r).forEach((x) => { flows.push(x); if (!x.exakt) geschaetzt++; }); });
   dv.eintraege.filter((e) => e.art === 'bar').forEach((e) => flows.push({ d: e.datum, v: Number(e.betrag) }));
-  PRIV.realisiert.forEach((x) => flows.push({ d: x.d, v: x.eur }));
+  PRIV.realisiert.filter((x) => !x.cf).forEach((x) => flows.push({ d: x.d, v: x.eur })); // cf: Käufe/Verkäufe sind schon einzeln enthalten
+  PRIV.geschlossen.forEach(([d, v]) => flows.push({ d, v: -v }));
   PRIV.zinsen.forEach((x) => flows.push({ d: x[0], v: x[1] }));
   flows.push({ d: today(), v: c.total });
   flows.sort((a, b) => (a.d < b.d ? -1 : 1));
@@ -968,7 +970,7 @@ function openSheet(id) {
   $('f-geprueft').checked = false;
   $('f-ki').value = r ? kiOf(r) : '';
   $('f-kauf').value = r ? ((extra[r.id] || {}).kauf || '') : '';
-  $('f-kauf-hint').textContent = r && PRIV.kaeufe[r.id] ? 'Kaufhistorie aus Broker-Daten vorhanden – wird nicht gebraucht.' : r && PRIV.kaufSchaetz[r.id] ? 'Bisher geschätzt: ' + dDate(PRIV.kaufSchaetz[r.id]) : '';
+  $('f-kauf-hint').textContent = r && PRIV.kaeufe[r.id] ? (PRIV.kaeufe[r.id].some((x) => x[2]) ? 'Ein Teil ist geschätzt (' + dDate(PRIV.kaeufe[r.id].find((x) => x[2])[0]) + '). Echtes Datum hier eintragen.' : 'Kaufhistorie aus Broker-Daten vorhanden – wird nicht gebraucht.') : r && PRIV.kaufSchaetz[r.id] ? 'Bisher geschätzt: ' + dDate(PRIV.kaufSchaetz[r.id]) : '';
   $('f-jpm').value = r ? r.jpm || '' : '';
   $('f-jpm-ziel').value = r && r.jpmZiel ? r.jpmZiel : '';
   $('f-jpm-datum').value = r ? r.jpmDatum || '' : '';
