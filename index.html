@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-  <meta name="theme-color" content="#121318">
+  <meta name="theme-color" content="#14130f">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -37,65 +37,77 @@
     <!-- Übersicht -->
     <section id="view-home" class="view" hidden>
       <header class="head">
-        <h1 class="title">Depot</h1>
-        <span id="stand" class="muted small"></span>
+        <div><h1 class="title">Vermögen</h1><span id="stand" class="muted small"></span></div>
+        <div class="head-btns">
+          <button id="btn-refresh" class="ibtn" type="button" aria-label="Kurse aktualisieren"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 5v6h-6"/></svg></button>
+          <button class="ibtn" type="button" data-goto="settings" aria-label="Einstellungen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button>
+        </div>
       </header>
-      <div class="hero card">
-        <span class="muted small">Depotwert</span>
-        <div id="h-total" class="big">—</div>
-        <div class="hero-row">
-          <span id="h-day" class="badge">—</span>
-          <span class="muted small">heute</span>
-          <span id="h-gain" class="badge">—</span>
-          <span class="muted small">seit Kauf</span>
+      <div class="cols">
+        <div class="col">
+          <div id="v-card">
+            <div class="vdonut">
+              <svg id="v-donut" viewBox="0 0 120 120" role="img" aria-label="Aufteilung des Vermögens"></svg>
+              <div class="vcenter"><span id="v-name" class="muted">Gesamt</span><div id="v-total" class="vbig">—</div><span id="v-sub" class="vsubline"></span></div>
+            </div>
+            <ul id="v-legend" class="vlegend"></ul>
+          </div>
+          <div class="kpi3">
+            <div><span class="muted small">Heute</span><b id="h-day">—</b><span id="h-day2" class="muted small"></span></div>
+            <div><span class="muted small">Seit Kauf</span><b id="h-gain">—</b><span id="h-gain2" class="muted small"></span></div>
+            <div><span class="muted small">IZF</span><b id="h-izf" class="gold">—</b><span class="muted small">pro Jahr</span></div>
+          </div>
         </div>
-      </div>
-
-      <div class="card" id="v-card">
-        <div class="card-head"><h2>Aufteilung</h2><div id="v-mode" class="seg"><button data-m="eur" type="button">€</button><button data-m="pct" type="button">%</button></div></div>
-        <div class="vdonut">
-          <svg id="v-donut" viewBox="0 0 120 120" role="img" aria-label="Aufteilung des Vermögens"></svg>
-          <div class="vcenter"><div id="v-total" class="vbig">—</div><span id="v-sub" class="muted small">Vermögen</span></div>
+        <div class="col">
+          <div class="card">
+            <div class="card-head"><h2>Wertverlauf</h2></div>
+            <div id="chart-chg"></div>
+            <svg id="chart" viewBox="0 0 320 140" class="chart" role="img" aria-label="Depotwert im Zeitverlauf"></svg>
+            <div id="ranges" class="seg seg5"><button data-r="1W" type="button">1W</button><button data-r="2W" type="button">2W</button><button data-r="3M" type="button">3M</button><button data-r="1J" type="button">1J</button><button data-r="5J" type="button">5J</button></div>
+            <p id="chart-info" class="muted small"></p>
+          </div>
+          <div class="card" id="hold-card">
+            <div class="card-head"><h2>Heute</h2></div>
+            <div class="tf">
+              <div><h3 class="small muted">Gewinner</h3><div id="h-top"></div></div>
+              <div><h3 class="small muted">Verlierer</h3><div id="h-flop"></div></div>
+            </div>
+          </div>
+          <div class="accs">
+      <details class="card acc" id="kz-card">
+        <summary><span class="acc-t">Kennzahlen</span><span id="s-kz" class="acc-s"></span></summary>
+        <div class="acc-b">
+          <select id="kz-jahr" class="pick" aria-label="Zeitraum"><option value="">Gesamter Zeitraum</option><option value="2026">2026</option><option value="2025">2025</option><option value="2024">2024</option></select>
+          <ul id="kz-list" class="kzlist"></ul>
+          <div class="izf"><span>Interner Zinsfuß (IZF)</span><b id="kz-izf" class="big2">—</b></div>
+          <p id="kz-izf-note" class="muted small"></p>
         </div>
-        <ul id="v-legend" class="vlegend"></ul>
-      </div>
-
-      <div class="card" id="kz-card">
-        <div class="card-head"><h2>Kennzahlen</h2>
-          <select id="kz-jahr" class="sel" aria-label="Zeitraum"><option value="">All-time</option><option value="2026">2026</option><option value="2025">2025</option><option value="2024">2024</option></select>
+      </details>
+      <details class="card acc" id="home-ki">
+        <summary><span class="acc-t">KI-Abhängigkeit</span><span id="s-ki" class="acc-s"></span></summary>
+        <div class="acc-b">
+          <div id="ki-pct" class="mid">—</div>
+          <div class="wbar"><i id="ki-bar"></i></div>
+          <p id="ki-eur" class="small"></p>
+          <div id="ki-list"></div>
+          <p class="muted small">Geschätzter Anteil je Position, der vom KI-Boom abhängt, gewichtet mit den aktuellen Kursen. Pro Position unter „KI-Anteil“ änderbar.</p>
         </div>
-        <ul id="kz-list" class="kzlist"></ul>
-        <div class="izf">
-          <div><span class="muted small">Interner Zinsfuß (IZF)</span><div id="kz-izf" class="big2">—</div></div>
+      </details>
+      <details class="card acc" id="home-risk">
+        <summary><span class="acc-t">Risiko-Check</span><span id="s-risk" class="acc-s"></span></summary>
+        <div class="acc-b">
+          <div id="home-risk-list"></div>
+          <button class="link" type="button" data-goto="risk">Alle Risiken ansehen</button>
         </div>
-        <p id="kz-izf-note" class="muted small"></p>
-      </div>
-
-      <div class="card" id="hold-card">
-        <div class="card-head"><h2>Holdings</h2><span class="muted small">heute</span></div>
-        <div class="tf">
-          <div><h3 class="small muted">Top</h3><div id="h-top"></div></div>
-          <div><h3 class="small muted">Flop</h3><div id="h-flop"></div></div>
+      </details>
+      <details class="card acc">
+        <summary><span class="acc-t">Gewichtung</span><span id="s-gew" class="acc-s"></span></summary>
+        <div class="acc-b">
+          <div id="weights"></div>
         </div>
-      </div>
-
-      <div class="card" id="home-ki">
-        <div class="card-head"><h2>KI-Abhängigkeit</h2><span class="muted small">live</span></div>
-        <div id="ki-pct" class="mid">—</div>
-        <div class="wbar"><i id="ki-bar"></i></div>
-        <p id="ki-eur" class="small"></p>
-        <div id="ki-list"></div>
-        <p class="muted small">Geschätzter Anteil je Position, der vom KI-Boom abhängt (z. B. Nvidia 90 %, MSCI World 25 %), gewichtet mit den aktuellen Kursen. Pro Position unter „KI-Anteil“ änderbar.</p>
-      </div>
-
-      <div class="card" id="home-risk">
-        <div class="card-head"><h2>Risiko-Check</h2><button class="link" data-goto="risk">Alle ansehen</button></div>
-        <div id="home-risk-list"></div>
-      </div>
-
-      <div class="card">
-        <div class="card-head"><h2>Gewichtung</h2></div>
-        <div id="weights"></div>
+      </details>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -103,89 +115,37 @@
     <section id="view-pos" class="view" hidden>
       <header class="head">
         <h1 class="title">Positionen</h1>
-        <button id="btn-new" class="btn small">+ Neu</button>
+        <button id="btn-new" class="btn small" type="button">Neu</button>
       </header>
-      <div id="pos-list" class="list"></div>
+      <div id="pos-list"></div>
     </section>
 
-    <!-- Risiko -->
-    <section id="view-risk" class="view" hidden>
-      <header class="head"><h1 class="title">Risiko</h1></header>
-
-      <div class="card">
-        <div class="card-head"><h2>Das solltest du tun</h2></div>
-        <div id="todo-list"></div>
-      </div>
-
-      <div class="card">
-        <div class="card-head"><h2>Depot-Risiko</h2></div>
-        <div id="risk-kpis" class="stats"></div>
-        <p class="muted small">Krisentest = Faustregel: ETFs fallen wie der Markt, Aktien je nach Schwankung 0,9- bis 1,6-mal so stark, Krypto 2,5-mal.  Schwankung und max. Rückgang: aus den Kursverläufen, mit deinen heutigen Stückzahlen gerechnet.</p>
-      </div>
-
-      <div class="card">
-        <div class="card-head"><h2>Positionen</h2></div>
-        <div id="rcat-legend" class="lgrow"></div>
-        <div id="risk-list"></div>
-        <p class="muted small">Punkte 0–100, Balken zeigt woher sie kommen. Ab 50 „Prüfen“, ab 25 „Beobachten“. Regeln, keine Empfehlung.</p>
-      </div>
-
-      <div class="card">
-        <div class="card-head"><h2>Branchen</h2></div>
-        <div id="branche-list"></div>
-        <p class="muted small">ETFs mit ungefähren Indexgewichten (Näherung).</p>
-      </div>
-    </section>
-
-    <!-- Analyse -->
-    <section id="view-analyse" class="view" hidden>
-      <header class="head"><h1 class="title">Analyse</h1></header>
-
-      <div class="card">
-        <div class="card-head"><h2>Vergleich mit dem MSCI World</h2></div>
-        <ul id="bm-list" class="legend"></ul>
-        <p id="bm-fazit" class="muted small"></p>
-      </div>
-
-      <div class="card">
-        <div class="card-head"><h2>Wertverlauf</h2></div>
-        <div id="ranges" class="seg"><button data-r="1W">1W</button><button data-r="2W">2W</button><button data-r="3M">3M</button><button data-r="1J">1J</button><button data-r="5J">5J</button></div>
-        <div id="chart-chg"></div>
-        <svg id="chart" viewBox="0 0 320 140" class="chart" role="img" aria-label="Depotwert im Zeitverlauf"></svg>
-        <p id="chart-info" class="muted small"></p>
-      </div>
-
-      <div class="card">
-        <div class="card-head"><h2>Kontinente</h2></div>
-        <div id="kont-stack" class="stack"></div>
-        <ul id="kont-list" class="legend"></ul>
-      </div>
-
-      <div class="card">
-        <div class="card-head"><h2>Länder</h2></div>
-        <div id="land-list"></div>
-        <p id="land-fazit" class="muted small"></p>
-        <p class="muted small">ETFs mit ungefähren Indexgewichten (Näherung), Aktien nach Firmensitz.</p>
-      </div>
-
-      <div class="card">
-        <div class="card-head"><h2>Sparplan</h2></div>
-        <p id="plan-head" class="small"></p>
-        <ul id="plan-list" class="legend"></ul>
-        <p class="muted small">Neues Geld geht dorthin, wo die ETFs am weitesten unter deinem Ziel liegen – so gleichst du aus, ohne zu verkaufen. Ziele unter „Mehr“ änderbar.</p>
-      </div>
-
-      <div class="card" id="div-bar">
-        <div class="card-head"><h2>Bar-Dividenden</h2><span class="muted small">aufs Konto</span></div>
-        <div class="mid" id="db-est" style="color:var(--green)">—</div>
-        <p class="small"><span class="muted">geschätzt pro Jahr · </span><span id="db-month"></span></p>
-        <ul id="db-kv" class="legend"></ul>
-        <div id="db-src"></div>
-        <h3 class="small" style="margin:14px 0 6px">Pro Jahr</h3>
-        <div id="db-years"></div>
-        <h3 class="small" style="margin:14px 0 6px">Erhaltene Dividenden</h3>
-        <div id="db-entries"></div>
-        <form id="db-form" class="form">
+    <!-- Dividenden -->
+    <section id="view-div" class="view" hidden>
+      <header class="head"><h1 class="title">Dividenden</h1></header>
+      <div class="cols">
+        <div class="col">
+          <div class="card" id="div-bar">
+            <div class="card-head"><h2>Bar</h2><span class="muted small">aufs Konto</span></div>
+            <div><div class="mid pos" id="db-est">—</div><span id="db-lab" class="muted small"></span></div>
+            <ul id="db-kv" class="legend"></ul>
+            <div id="db-years"></div>
+            <details class="inner acc">
+        <summary><span class="acc-t">Nach Position</span></summary>
+        <div class="acc-b">
+<div id="db-src"></div>
+        </div>
+      </details>
+            <details class="inner acc">
+        <summary><span class="acc-t">Alle Einträge</span><span id="db-n" class="acc-s"></span></summary>
+        <div class="acc-b">
+<div id="db-entries"></div>
+        </div>
+      </details>
+            <details class="inner acc">
+        <summary><span class="acc-t">Dividende eintragen</span></summary>
+        <div class="acc-b">
+<form id="db-form" class="form">
           <label>Was trägst du ein?<select id="db-modus"><option value="einzel">Einzelne Zahlung</option><option value="jahr">Ganzes Jahr (Summe)</option></select></label>
           <div class="row2">
             <label id="db-datum-l">Datum<input id="db-datum" type="date"></label>
@@ -196,20 +156,52 @@
           <label class="check"><input id="db-tax" type="checkbox" checked> Beim Steuer-Freibetrag mitzählen</label>
           <button class="btn" type="submit">Eintragen</button>
         </form>
-        <p class="muted small">Trag jede Ausschüttung ein, die auf deinem Verrechnungskonto landet. Für frühere Jahre reicht die Jahressumme, z. B. aus der Jahressteuerbescheinigung deines Brokers. Einträge mit Broker-Kürzel kommen aus deinen Broker-Daten (netto, nach Quellensteuer). Neue Dividenden trägt die App ab jetzt automatisch ein (Ex-Tag × deine Stückzahl, nach Quellensteuer, geschätzt) – weicht die Abrechnung ab, einfach löschen und den echten Betrag eintragen. Tippen auf einen Eintrag löscht ihn.</p>
-      </div>
-
-      <div class="card" id="div-reinvest">
-        <div class="card-head"><h2>Reinvestierte Dividenden</h2><span class="muted small">wird mitangelegt</span></div>
-        <div class="mid" id="dr-est" style="color:var(--c-etf)">—</div>
-        <p class="small"><span class="muted">geschätzt pro Jahr · </span><span id="dr-month"></span></p>
-        <ul id="dr-kv" class="legend"></ul>
-        <div id="dr-src"></div>
-        <h3 class="small" style="margin:14px 0 6px">Pro Jahr</h3>
-        <div id="dr-years"></div>
-        <h3 class="small" style="margin:14px 0 6px">Reinvestierte Beträge</h3>
-        <div id="dr-entries"></div>
-        <form id="dr-form" class="form">
+        </div>
+      </details>
+            <details class="inner acc">
+        <summary><span class="acc-t">So wird gerechnet</span></summary>
+        <div class="acc-b">
+<p class="muted small">Trag jede Ausschüttung ein, die auf deinem Verrechnungskonto landet. Für frühere Jahre reicht die Jahressumme, z. B. aus der Jahressteuerbescheinigung deines Brokers. Einträge mit Broker-Kürzel kommen aus deinen Broker-Daten (netto, nach Quellensteuer). Neue Dividenden trägt die App ab jetzt automatisch ein (Ex-Tag × deine Stückzahl, nach Quellensteuer, geschätzt) – weicht die Abrechnung ab, einfach löschen und den echten Betrag eintragen. Tippen auf einen Eintrag löscht ihn.</p>
+        </div>
+      </details>
+          </div>
+          <div class="accs">
+          <details class="card acc" id="div-tax-card">
+        <summary><span class="acc-t">Steuern pro Jahr</span></summary>
+        <div class="acc-b">
+<div id="div-tax"></div><p class="muted small">Quellensteuer: von den USA (15 %) bzw. Dänemark (27 %) direkt abgezogen; ein Teil davon wird auf die deutsche Steuer angerechnet. *Vorabpauschale: Steuer-Ersatz für die thesaurierenden ETFs (Basiszins × 70 % × Wert, abzgl. 30 % Teilfreistellung), sie zählt im Folgejahr. Solange du unter deinem Freibetrag bleibst und einen Freistellungsauftrag hast, zahlst du keine deutsche Steuer.  Vereinfachte Rechnung, keine Steuerberatung.</p>
+        </div>
+      </details>
+          <details class="card acc" id="div-settings">
+        <summary><span class="acc-t">Rendite je Position ändern</span></summary>
+        <div class="acc-b">
+<div class="scroll"><table class="divt"><thead><tr><th>Position</th><th>Rendite %</th><th>Art</th><th class="num">pro Jahr</th></tr></thead><tbody id="div-cfg"></tbody></table></div><p class="muted small">Grobe Schätzwerte (Stand Dez. 2026). „pro Jahr“ = aktueller Wert × Rendite, vor Steuern.</p>
+        </div>
+      </details>
+          </div>
+        </div>
+        <div class="col">
+          <div class="card" id="div-reinvest">
+            <div class="card-head"><h2>Reinvestiert</h2><span class="muted small">in den ETFs</span></div>
+            <div><div class="mid gold" id="dr-est">—</div><span id="dr-lab" class="muted small"></span></div>
+            <ul id="dr-kv" class="legend"></ul>
+            <div id="dr-years"></div>
+            <details class="inner acc">
+        <summary><span class="acc-t">Nach Position</span></summary>
+        <div class="acc-b">
+<div id="dr-src"></div>
+        </div>
+      </details>
+            <details class="inner acc">
+        <summary><span class="acc-t">Alle Einträge</span><span id="dr-n" class="acc-s"></span></summary>
+        <div class="acc-b">
+<div id="dr-entries"></div>
+        </div>
+      </details>
+            <details class="inner acc">
+        <summary><span class="acc-t">Dividende eintragen</span></summary>
+        <div class="acc-b">
+<form id="dr-form" class="form">
           <label>Was trägst du ein?<select id="dr-modus"><option value="einzel">Einzelne Zahlung</option><option value="jahr">Ganzes Jahr (Summe)</option></select></label>
           <div class="row2">
             <label id="dr-datum-l">Datum<input id="dr-datum" type="date"></label>
@@ -220,28 +212,30 @@
           <label class="check"><input id="dr-tax" type="checkbox"> Beim Steuer-Freibetrag mitzählen</label>
           <button class="btn" type="submit">Eintragen</button>
         </form>
-        <p class="muted small">Deine ETFs sind thesaurierend: Die Dividenden werden im Fonds automatisch wieder angelegt und tauchen nicht auf deinem Konto auf. Die Jahreswerte mit „geschätzt“ sind aus deinen Sparplan-Käufen Monat für Monat hochgerechnet. Genau beziffern kann das niemand, weil der Fonds die Dividenden intern wieder anlegt.</p>
-      </div>
-
-      <div class="card" id="div-tax-card">
-        <div class="card-head"><h2>Steuern auf Dividenden</h2><span class="muted small">pro Jahr</span></div>
-        <div id="div-tax"></div>
-        <p class="muted small">Quellensteuer: von den USA (15 %) bzw. Dänemark (27 %) direkt abgezogen; ein Teil davon wird auf die deutsche Steuer angerechnet. *Vorabpauschale: Steuer-Ersatz für die thesaurierenden ETFs (Basiszins × 70 % × Wert, abzgl. 30 % Teilfreistellung), sie zählt im Folgejahr. Solange du unter deinem Freibetrag bleibst und einen Freistellungsauftrag hast, zahlst du keine deutsche Steuer.  Vereinfachte Rechnung, keine Steuerberatung.</p>
-      </div>
-
-      <details class="card" id="div-settings">
-        <summary><b>Dividendenrendite &amp; Art je Position</b> <span class="muted small">– Schätzwerte, änderbar</span></summary>
-        <div class="scroll"><table class="divt"><thead><tr><th>Position</th><th>Rendite %</th><th>Art</th><th class="num">pro Jahr</th></tr></thead><tbody id="div-cfg"></tbody></table></div>
-        <p class="muted small">Die Renditen sind grobe Schätzwerte (Stand Dez. 2026). Passe sie an, wenn du die genaue Dividende kennst. „pro Jahr“ = aktueller Wert × Rendite, vor Steuern.</p>
+        </div>
       </details>
-
-      <div class="card">
-        <div class="card-head"><h2>Steuer-Freibetrag</h2></div>
-        <span id="tax-used" class="small"></span>
-        <div class="wbar"><i id="tax-bar" style="background:var(--green)"></i></div>
-        <ul id="tax-list" class="legend"></ul>
-        <div id="tax-entries"></div>
-        <form id="tax-form" class="form">
+            <details class="inner acc">
+        <summary><span class="acc-t">So wird gerechnet</span></summary>
+        <div class="acc-b">
+<p class="muted small">Deine ETFs sind thesaurierend: Die Dividenden werden im Fonds automatisch wieder angelegt und tauchen nicht auf deinem Konto auf. Die Jahreswerte mit „geschätzt“ sind aus deinen Sparplan-Käufen Monat für Monat hochgerechnet. Genau beziffern kann das niemand, weil der Fonds die Dividenden intern wieder anlegt.</p>
+        </div>
+      </details>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2>Steuer-Freibetrag</h2></div>
+            <span id="tax-used"></span>
+            <div class="wbar"><i id="tax-bar"></i></div>
+            <ul id="tax-list" class="legend"></ul>
+            <details class="inner acc">
+        <summary><span class="acc-t">Alle Einträge</span></summary>
+        <div class="acc-b">
+<div id="tax-entries"></div>
+        </div>
+      </details>
+            <details class="inner acc">
+        <summary><span class="acc-t">Verkauf oder Dividende eintragen</span></summary>
+        <div class="acc-b">
+<form id="tax-form" class="form">
           <div class="row2">
             <label>Datum<input id="t-datum" type="date"></label>
             <label>Art
@@ -254,22 +248,101 @@
           </div>
           <button class="btn" type="submit">Verkauf/Dividende eintragen</button>
         </form>
-        <p class="muted small">* Vereinfachte Rechnung: Aktien-ETFs zu 70 % steuerpflichtig (Teilfreistellung), Aktienverluste nur mit Aktiengewinnen verrechenbar. Krypto zählt nicht hierzu. Keine Steuerberatung.</p>
+        </div>
+      </details>
+            <details class="inner acc">
+        <summary><span class="acc-t">So wird gerechnet</span></summary>
+        <div class="acc-b">
+<p class="muted small">* Vereinfachte Rechnung: Aktien-ETFs zu 70 % steuerpflichtig (Teilfreistellung), Aktienverluste nur mit Aktiengewinnen verrechenbar. Krypto zählt nicht hierzu. Keine Steuerberatung.</p>
+        </div>
+      </details>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Risiko -->
+    <section id="view-risk" class="view" hidden>
+      <header class="head"><h1 class="title">Risiko</h1></header>
+      <div class="cols">
+        <div class="col">
+          <div class="card">
+            <div class="card-head"><h2>Das solltest du tun</h2></div>
+            <div id="todo-list"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2>Depot-Risiko</h2></div>
+            <div id="risk-kpis" class="stats"></div>
+            <details class="inner acc">
+        <summary><span class="acc-t">Weitere Kennzahlen</span></summary>
+        <div class="acc-b">
+<div id="risk-kpis2" class="stats"></div><p class="muted small">Krisentest = Faustregel: ETFs fallen wie der Markt, Aktien je nach Schwankung 0,9- bis 1,6-mal so stark, Krypto 2,5-mal. Schwankung und max. Rückgang kommen aus den Kursverläufen, mit deinen heutigen Stückzahlen gerechnet.</p>
+        </div>
+      </details>
+          </div>
+        </div>
+        <div class="col">
+          <div class="card">
+            <div class="card-head"><h2>Positionen</h2><span class="muted small">Punkte 0–100</span></div>
+            <div id="risk-list"></div>
+            <details class="inner acc">
+        <summary><span class="acc-t">Was die Farben bedeuten</span></summary>
+        <div class="acc-b">
+<div id="rcat-legend" class="lgrow"></div><p class="muted small">Der Balken zeigt, woher die Punkte kommen. Ab 50 „Prüfen“, ab 25 „Beobachten“. Regeln, keine Empfehlung.</p>
+        </div>
+      </details>
+          </div>
+          <div class="accs"><details class="card acc">
+        <summary><span class="acc-t">Branchen</span><span id="s-br" class="acc-s"></span></summary>
+        <div class="acc-b">
+<div id="branche-list"></div><p class="muted small">ETFs mit ungefähren Indexgewichten (Näherung).</p>
+        </div>
+      </details></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Analyse -->
+    <section id="view-analyse" class="view" hidden>
+      <header class="head"><h1 class="title">Analyse</h1></header>
+      <div class="cols">
+        <div class="col">
+          <div class="card">
+            <div class="card-head"><h2>Vergleich mit dem MSCI World</h2></div>
+            <ul id="bm-list" class="legend"></ul>
+            <p id="bm-fazit" class="muted small"></p>
+          </div>
+          <div class="card">
+            <div class="card-head"><h2>Nächste Sparrate</h2></div>
+            <p id="plan-head"></p>
+            <ul id="plan-list" class="legend"></ul>
+            <p class="muted small">Neues Geld geht dorthin, wo die ETFs am weitesten unter deinem Ziel liegen. So gleichst du aus, ohne zu verkaufen. Ziele in den Einstellungen änderbar.</p>
+          </div>
+        </div>
+        <div class="col">
+          <div class="card">
+            <div class="card-head"><h2>Kontinente</h2></div>
+            <div id="kont-stack" class="stack"></div>
+            <ul id="kont-list" class="legend"></ul>
+          </div>
+          <div class="accs"><details class="card acc">
+        <summary><span class="acc-t">Länder</span><span id="s-land" class="acc-s"></span></summary>
+        <div class="acc-b">
+<div id="land-list"></div><p id="land-fazit" class="muted small"></p><p class="muted small">ETFs mit ungefähren Indexgewichten (Näherung), Aktien nach Firmensitz.</p>
+        </div>
+      </details></div>
+        </div>
       </div>
     </section>
 
     <!-- Einstellungen -->
     <section id="view-settings" class="view" hidden>
-      <header class="head"><h1 class="title">Einstellungen</h1></header>
-      <div class="card form">
-        <label>Backend-URL<input id="set-url" type="url" autocomplete="off"></label>
-        <label>Zugangscode<input id="set-token" type="text" autocomplete="off" autocapitalize="off"></label>
-        <button id="set-save" class="btn primary">Speichern</button>
-        <p id="set-msg" class="msg"></p>
-      </div>
-      <div class="card">
-        <h2>Bargeld</h2>
-        <div id="cash-list"></div>
+      <header class="head"><h1 class="title">Einstellungen</h1><button class="link" type="button" data-goto="home">Fertig</button></header>
+      <div class="cols">
+        <div class="col">
+          <div class="card">
+            <h2>Bargeld</h2>
+            <div id="cash-list"></div>
         <form id="cash-form" class="form">
           <div class="row2">
             <label>Konto<input id="c-name" type="text" placeholder="z. B. Tagesgeld" autocomplete="off"></label>
@@ -277,9 +350,37 @@
           </div>
           <button class="btn" type="submit">Speichern</button>
         </form>
-        <p class="muted small">Gleicher Kontoname überschreibt den Betrag. Tippen auf ein Konto löscht es.</p>
-      </div>
-      <form id="plan-form" class="card form">
+            <p class="muted small">Gleicher Kontoname überschreibt den Betrag. Tippen auf ein Konto löscht es.</p>
+          </div>
+          <div class="accs">
+          <details class="card acc">
+        <summary><span class="acc-t">Verbindung</span></summary>
+        <div class="acc-b">
+<div class="form"><label>Backend-URL<input id="set-url" type="url" autocomplete="off"></label>
+        <label>Zugangscode<input id="set-token" type="text" autocomplete="off" autocapitalize="off"></label>
+        <button id="set-save" class="btn primary">Speichern</button>
+        <p id="set-msg" class="msg"></p></div>
+        </div>
+      </details>
+          <details class="card acc">
+        <summary><span class="acc-t">Risikoregeln</span></summary>
+        <div class="acc-b">
+<ul class="rules">
+          <li>Einzelwert über 10 % Gewicht: +25, über 7 %: +15</li>
+          <li>Seit Kauf über 30 % im Minus: +30, über 15 %: +20, über 5 %: +10</li>
+          <li>Schwankung hoch: +25, mittel: +10</li>
+          <li>Spekulativ: +10</li>
+          <li>Über 50 % im Plus bei mind. 5 % Gewicht: +10</li>
+          <li>These nie oder vor über 6 Monaten geprüft: +10</li>
+          <li>JP Morgan Underweight: +20, Neutral: +5, Kurs über JPM-Kursziel: +10, Einschätzung älter als 6 Monate: +5</li>
+          <li>Ab 50 „Prüfen“, ab 25 „Beobachten“, sonst „OK“</li>
+        </ul>
+        </div>
+      </details>
+          </div>
+        </div>
+        <div class="col">
+          <form id="plan-form" class="card form">
         <h2>Sparplan &amp; Steuer</h2>
         <label>Sparrate pro Monat €<input id="p-rate" type="number" step="any" min="0" inputmode="decimal"></label>
         <span class="muted small">Zielaufteilung innerhalb der ETFs (in %)</span>
@@ -291,18 +392,7 @@
         <label>Freistellungsauftrag €<input id="p-frei" type="number" step="any" min="0" inputmode="decimal"></label>
         <button class="btn primary" type="submit">Speichern</button>
       </form>
-      <div class="card">
-        <h2>Risikoregeln</h2>
-        <ul class="rules">
-          <li>Einzelwert über 10 % Gewicht: +25, über 7 %: +15</li>
-          <li>Seit Kauf über 30 % im Minus: +30, über 15 %: +20, über 5 %: +10</li>
-          <li>Schwankung hoch: +25, mittel: +10</li>
-          <li>Spekulativ: +10</li>
-          <li>Über 50 % im Plus bei mind. 5 % Gewicht: +10</li>
-          <li>These nie oder vor über 6 Monaten geprüft: +10</li>
-          <li>JP Morgan Underweight: +20, Neutral: +5, Kurs über JPM-Kursziel: +10, Einschätzung älter als 6 Monate: +5</li>
-          <li>Ab 50 „Prüfen“, ab 25 „Beobachten“, sonst „OK“</li>
-        </ul>
+        </div>
       </div>
       <p class="muted small center">Kurse: Yahoo Finance, ca. 15 Min. verzögert. Keine Anlageberatung.</p>
     </section>
@@ -314,10 +404,11 @@
     <div class="sheet-grip"></div>
     <div class="sheet-head">
       <h2 id="d-name">Position</h2>
-      <button id="d-close" class="link">Schließen</button>
+      <button id="d-close" type="button" class="link">Schließen</button>
     </div>
     <div id="d-stats" class="stats"></div>
     <div id="d-risk"></div>
+    <details id="d-edit" class="inner acc"><summary><span class="acc-t">Bearbeiten</span></summary><div class="acc-b">
     <form id="d-form" class="form">
       <label>Name<input id="f-name" type="text" required></label>
       <div class="row2">
@@ -333,10 +424,13 @@
         <label>Einstandskurs €<input id="f-einstand" type="number" step="any" min="0" inputmode="decimal" required></label>
       </div>
       <label>Kurs-Symbol (Yahoo)<input id="f-symbol" type="text" autocapitalize="characters" placeholder="z. B. EUNL.DE, AAPL, BTC-EUR"></label>
-      <label class="check"><input id="f-spek" type="checkbox"> Spekulativ</label>
       <label>Meine These<textarea id="f-these" rows="3"></textarea></label>
       <label>These bricht, wenn …<textarea id="f-bruch" rows="3"></textarea></label>
       <label class="check"><input id="f-geprueft" type="checkbox"> These heute geprüft</label>
+      <details class="inner acc">
+        <summary><span class="acc-t">Weitere Angaben</span></summary>
+        <div class="acc-b">
+<label class="check"><input id="f-spek" type="checkbox"> Spekulativ</label>
       <label>KI-Anteil in % (wie stark hängt die Position am KI-Boom?)<input id="f-ki" type="number" step="any" min="0" max="100" inputmode="decimal"></label>
       <label>Kaufdatum (für den IZF)<input id="f-kauf" type="date"></label>
       <span id="f-kauf-hint" class="muted small"></span>
@@ -348,20 +442,24 @@
         <label>Kursziel in €<input id="f-jpm-ziel" type="number" step="any" min="0" inputmode="decimal"></label>
       </div>
       <label>Stand der Einschätzung<input id="f-jpm-datum" type="date"></label>
+      
+        </div>
+      </details>
       <button class="btn primary" type="submit">Speichern</button>
       <button id="d-delete" class="btn danger" type="button">Position löschen</button>
       <p id="d-msg" class="msg"></p>
     </form>
+    </div></details>
   </div>
 
   <div id="toast" class="toast" hidden></div>
 
-  <nav class="tabbar" id="tabbar">
-    <button data-tab="home" class="tab active"><svg viewBox="0 0 24 24"><path d="M3 3h8v8H3zM13 3h8v5h-8zM13 10h8v11h-8zM3 13h8v8H3z"/></svg>Übersicht</button>
-    <button data-tab="pos" class="tab"><svg viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8v4h2V3h-8v2h4l-6 6-4-4-8 8z"/></svg>Positionen</button>
-    <button data-tab="risk" class="tab"><svg viewBox="0 0 24 24"><path d="M12 2 1 21h22L12 2zm1 15h-2v-2h2v2zm0-4h-2V9h2v4z"/></svg>Risiko</button>
-    <button data-tab="analyse" class="tab"><svg viewBox="0 0 24 24"><path d="M4 20h16v2H2V2h2zm3-3V9h3v8zm5 0V5h3v12zm5 0v-6h3v6z"/></svg>Analyse</button>
-    <button data-tab="settings" class="tab"><svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.3 2.9a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.4 7.4 0 0 0 1.7 1L11 21h4l.3-2.9a7.4 7.4 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z"/></svg>Mehr</button>
+  <nav class="tabbar" id="tabbar" aria-label="Bereiche">
+    <button data-tab="home" type="button" class="tab active"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9H4z"/></svg>Übersicht</button>
+    <button data-tab="pos" type="button" class="tab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h9"/></svg>Positionen</button>
+    <button data-tab="div" type="button" class="tab"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M15 9.5a3.5 3.5 0 1 0 0 5M8 11.3h4M8 13.2h4"/></svg>Dividenden</button>
+    <button data-tab="risk" type="button" class="tab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z"/></svg>Risiko</button>
+    <button data-tab="analyse" type="button" class="tab"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16M8 15l4-5 3 3 4-6"/></svg>Analyse</button>
   </nav>
 
   <script src="app.js"></script>
