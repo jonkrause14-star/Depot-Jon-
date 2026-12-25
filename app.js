@@ -1109,6 +1109,22 @@ $('btn-refresh').addEventListener('click', () => refresh());
 let toastT;
 function toast(t) { const x = $('toast'); x.textContent = t; x.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { x.hidden = true; }, 2600); }
 
+/* ================= iPhone: Leiste ganz nach unten ================= */
+function lueckeMessen() {
+  if (!navigator.standalone) return;
+  const root = document.documentElement;
+  const probe = el('div'); probe.style.cssText = 'position:fixed;left:0;bottom:0;width:1px;height:env(safe-area-inset-top,0px);visibility:hidden';
+  document.body.append(probe);
+  const b = probe.getBoundingClientRect(); probe.remove();
+  const quer = window.innerWidth > window.innerHeight;
+  const hoehe = quer ? Math.min(screen.width, screen.height) : Math.max(screen.width, screen.height);
+  const luecke = hoehe - b.bottom;
+  // nur genau dieser Fehler: die Lücke ist so hoch wie die Statusleiste
+  root.style.setProperty('--luecke', b.height > 0 && Math.abs(luecke - b.height) <= 4 ? luecke + 'px' : '0px');
+}
+lueckeMessen();
+['resize', 'orientationchange', 'pageshow'].forEach((n) => window.addEventListener(n, () => { lueckeMessen(); setTimeout(lueckeMessen, 400); }));
+
 /* ================= Start ================= */
 $('set-url').value = cfg.url; $('set-token').value = cfg.token;
 $('p-rate').value = plan.rate; $('p-world').value = plan.ziele.world; $('p-em').value = plan.ziele.em; $('p-europe').value = plan.ziele.europe;
