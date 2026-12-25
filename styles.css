@@ -113,6 +113,7 @@ h3 { font-weight: 400; margin: 0; }
 .wbar { height: 6px; border-radius: 3px; background: var(--card2); overflow: hidden; flex: none; }
 .wbar > i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 #branche-list .wrow, #land-list .wrow, #ki-list .wrow, #db-src .wrow, #dr-src .wrow { grid-template-columns: 158px 1fr 58px; }
+#bm-pos .wrow { grid-template-columns: 112px 1fr 76px; }
 #ki-list .wrow { cursor: pointer; }
 #db-years .wrow, #dr-years .wrow { grid-template-columns: 48px 1fr 64px; }
 .stack { display: flex; gap: 3px; height: 14px; } .stack > i { display: block; height: 100%; border-radius: 4px; }

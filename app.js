@@ -28,7 +28,7 @@ const KAT_COLOR = { ETF: 'var(--c-etf)', Aktie: 'var(--c-aktie)', Krypto: 'var(-
 /* ================= Zusatzdaten (nur auf diesem Gerät) ================= */
 // JPM-Einschätzungen je Position, Wertverlauf, Steuer-Einträge, Sparplan-Einstellungen
 // Private Daten (Dividenden, Käufe, Bargeld …) stehen NICHT im Code. Sie kommen mit dem Zugangscode aus der Google-Tabelle.
-const PRIV_LEER = { cash: [], kaeufe: {}, kaufSchaetz: {}, realisiert: [], geschlossen: [], zinsen: [], gebuehren: 0, kestBezahlt: 0, steuersatz: 0.26375, vorab: {}, dividenden: [], kiDefault: {}, divDefault: {}, hist: [] };
+const PRIV_LEER = { cash: [], kaeufe: {}, kaufSchaetz: {}, realisiert: [], geschlossen: [], zinsen: [], gebuehren: 0, kestBezahlt: 0, steuersatz: 0.26375, vorab: {}, dividenden: [], kiDefault: {}, divDefault: {}, hist: [], weltkurse: {} };
 let PRIV = { ...PRIV_LEER, ...LS.get('dj_privat', {}) };
 let extra = LS.get('dj_extra', {});          // { [id]: { jpm, jpmZiel, jpmDatum } }
 let hist = LS.get('dj_hist', null);          // [{ d, w, e, world }]
@@ -416,28 +416,69 @@ $('cash-form').addEventListener('submit', (e) => {
 function kv(label, value, cls) { const li = el('li'); li.append(el('span', null, label), el('span', 'val ' + (cls || ''), value)); return li; }
 const pc = (v) => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
 
+// Kurs des MSCI-World-ETF an einem Tag: 1. exakt aus der privaten Tabelle, 2. Tageskurse (1 Jahr), 3. Wochenkurse (5 Jahre, dazwischen interpoliert)
+function weltKurs(d) {
+  if (PRIV.weltkurse[d]) return PRIV.weltkurse[d];
+  const tag = remote['1y'] && remote['1y'].punkte;
+  if (tag && tag.length && tag[0].d <= d) { const p = tag.find((x) => x.d >= d) || tag[tag.length - 1]; return p.world; }
+  const wo = remote['5y'] && remote['5y'].punkte;
+  if (!wo || wo.length < 2) return null;
+  const t = new Date(d).getTime(), ende = (x) => new Date(x.d).getTime() + 4 * 864e5; // Wochenkurs = Schluss am Freitag
+  const n = wo.findIndex((x) => ende(x) >= t);
+  if (n < 0) return wo[wo.length - 1].world;
+  if (n === 0) return ende(wo[0]) - t <= 7 * 864e5 ? wo[0].world : null;
+  const a = wo[n - 1], b = wo[n];
+  return a.world + (b.world - a.world) * ((t - ende(a)) / (ende(b) - ende(a)));
+}
+// Gleiche Beträge am gleichen Tag in den MSCI World: Was wäre das heute wert?
+function weltVergleich(c) {
+  const world = c.rows.find((r) => r.id === 'world');
+  if (!world || !world.kurs) return null;
+  const bar = dv.eintraege.filter((e) => e.art === 'bar').map((e) => ({ pos: e.pos, d: e.datum, v: Number(e.betrag) }));
+  const ids = new Set(c.rows.map((r) => r.id));
+  const teile = c.rows.map((r) => ({ id: r.id, name: r.kurz || r.name, wert: r.wert, flows: [...kaufFlows(r), ...bar.filter((x) => x.pos === r.id)] }));
+  const rest = [...bar.filter((x) => !ids.has(x.pos)), ...PRIV.realisiert.filter((x) => !x.cf).map((x) => ({ d: x.d, v: x.eur })),
+    ...PRIV.geschlossen.map(([d, v]) => ({ d, v: -v })), ...PRIV.zinsen.map((x) => ({ d: x[0], v: x[1] }))];
+  if (rest.length) teile.push({ id: '_zu', name: 'Verkauftes', wert: 0, flows: rest });
+  let fehlt = false;
+  teile.forEach((t) => {
+    if (t.id === 'world') { t.welt = t.wert; t.diff = 0; return; }
+    t.welt = t.flows.reduce((a, x) => { const k = weltKurs(x.d); if (!k) { fehlt = true; return a; } return a - (x.v / k) * world.kurs; }, 0);
+    t.diff = t.wert - t.welt;
+  });
+  if (fehlt) return { fehlt };
+  const welt = teile.reduce((a, t) => a + t.welt, 0);
+  const alle = teile.flatMap((t) => t.flows).sort((a, b) => (a.d < b.d ? -1 : 1));
+  if (!alle.length) return null;
+  return { teile, depot: c.total, welt, diff: c.total - welt, izf: xirr([...alle, { d: today(), v: c.total }]), izfWelt: xirr([...alle, { d: today(), v: welt }]) };
+}
+function renderVergleich(c) {
+  const v = weltVergleich(c), l = $('bm-list'), p = $('bm-pos'); l.replaceChildren(); p.replaceChildren();
+  $('bm-fazit').textContent = '';
+  if (!v || v.fehlt) {
+    $('bm-diff').textContent = '—'; $('bm-diff').className = 'mid';
+    ['1y', '5y'].forEach((r) => { if (!remote[r] && !remoteFail[r]) loadVerlauf(r); });
+    $('bm-lab').textContent = v ? (remoteFail['5y'] && remoteFail['5y'] !== 'lädt' ? 'Kursverlauf konnte nicht geladen werden.' : 'Lade Kursverlauf …') : 'Dafür braucht es den MSCI World in deinen Positionen.';
+    return;
+  }
+  $('bm-diff').textContent = sEur0(v.diff); $('bm-diff').className = 'mid ' + pc(v.diff);
+  $('bm-lab').textContent = v.diff >= 0 ? 'mehr als mit dem MSCI World' : 'weniger als mit dem MSCI World';
+  const proJahr = (x) => (x == null ? '—' : sPct1(x * 100));
+  l.append(kv('Dein Depot heute', eur0(v.depot)), kv('Alles im MSCI World', eur0(v.welt)), kv('Deine Rendite pro Jahr', proJahr(v.izf), pc(v.izf)), kv('MSCI World pro Jahr', proJahr(v.izfWelt), pc(v.izfWelt)));
+  const s = v.teile.filter((t) => t.id !== 'world').sort((a, b) => b.diff - a.diff);
+  const max = Math.max(1, ...s.map((t) => Math.abs(t.diff)));
+  s.forEach((t) => {
+    const w = el('div', 'wrow'); const b = el('div', 'wbar'); const f = el('i');
+    f.style.width = (Math.abs(t.diff) / max) * 100 + '%'; f.style.background = t.diff >= 0 ? 'var(--green)' : 'var(--red)'; b.append(f);
+    w.append(el('span', 'n', t.name), b, el('span', 'p ' + pc(t.diff), sEur0(t.diff))); p.append(w);
+  });
+  const top = s[0], flop = s[s.length - 1];
+  if (top && flop && top !== flop) $('bm-fazit').textContent = [top.diff > 0 ? `Am meisten gebracht: ${top.name} (${sEur0(top.diff)}).` : '', flop.diff < 0 ? `Am meisten gekostet: ${flop.name} (${sEur0(flop.diff)}).` : ''].join(' ').trim();
+}
+
 function renderAnalyse(c) {
   if (!c.rows.length) return;
-  // --- Vergleich mit dem MSCI World ---
-  const world = c.rows.find((r) => r.id === 'world');
-  const grp = (f) => { const rs = c.rows.filter(f); const w = rs.reduce((a, r) => a + r.wert, 0); const g = rs.reduce((a, r) => a + r.gewinn, 0); return w - g ? (g / (w - g)) * 100 : 0; };
-  const bm = $('bm-list'); bm.replaceChildren();
-  bm.append(kv('Gesamtes Depot', sPct(c.gewinnPct), pc(c.gewinnPct)));
-  if (world) bm.append(kv('Dein MSCI-World-ETF', sPct(world.perf), pc(world.perf)));
-  bm.append(kv('Alle ETFs', sPct(grp((r) => r.kategorie === 'ETF')), pc(grp((r) => r.kategorie === 'ETF'))));
-  const ez = grp((r) => r.kategorie !== 'ETF');
-  bm.append(kv('Einzelaktien + Krypto', sPct(ez), pc(ez)));
-  const first = hist[0];
-  if (first && world && first.world && first.w) {
-    const dDepot = ((c.gewinn - (first.w - first.e)) / first.w) * 100;
-    const dWorld = (world.kurs / first.world - 1) * 100;
-    bm.append(kv('Depot seit ' + dDate(first.d), sPct(dDepot), pc(dDepot)));
-    bm.append(kv('MSCI World seit ' + dDate(first.d), sPct(dWorld), pc(dWorld)));
-  }
-  const diff = world ? ez - world.perf : 0;
-  $('bm-fazit').textContent = !world ? '' : diff >= 0
-    ? `Deine Einzelwerte liegen ${sPct(diff).replace('+', '')}-Punkte vor deinem World-ETF. Regel: Nach 3–5 Jahren vergleichen.`
-    : `Deine Einzelwerte liegen ${sPct(diff).replace('−', '')}-Punkte hinter deinem World-ETF. Regel: Liegen sie nach 3–5 Jahren noch zurück, schrittweise in ETFs umschichten.`;
+  renderVergleich(c);
 
   // --- Wertverlauf ---
   drawChart();
