@@ -1064,9 +1064,11 @@ function renderRisk(c) {
 
   // Risikoträger
   const tz = (box, liste) => { box.replaceChildren(); const mx = Math.max(1, ...m.traeger.map((x) => Math.max(x.w, x.risk))); liste.forEach((x) => {
-    const b = el('button', 'tr'), z = el('div', 'zwei'), a = el('i'), q = el('i'); b.type = 'button';
-    a.style.width = (x.w / mx) * 100 + '%'; a.style.background = 'var(--c-world)'; q.style.width = (Math.max(0, x.risk) / mx) * 100 + '%'; q.style.background = x.risk > x.w * 1.5 && x.risk > 4 ? 'var(--red)' : 'var(--accent)';
-    z.append(a, q); b.append(el('span', 'n', x.r.kurz || x.r.name), z, el('span', 'p', eur0(x.risk).replace(/\s*€/, '') + ' %')); b.addEventListener('click', () => openSheet(x.r.id)); box.append(b); }); };
+    const b = el('button', 'tr'), f = x.w ? x.risk / x.w : 0; b.type = 'button';
+    const kopf = el('div', 'tr-k'), urteil = f >= 1.15 ? 'mehr Risiko als Gewicht' : f <= 0.87 ? 'weniger Risiko als Gewicht' : 'Risiko wie Gewicht';
+    kopf.append(el('span', 'n', x.r.kurz || x.r.name), el('span', 'small ' + (f >= 1.5 ? 'neg' : f >= 1.15 ? 'warn' : f <= 0.87 ? 'pos' : 'muted'), `${f.toFixed(1).replace('.', ',')}× · ${urteil}`));
+    const zeile = (t, v, col) => { const z = el('div', 'tr-z'), bar = el('div', 'wbar'), q = el('i'); q.style.width = (Math.max(0, v) / mx) * 100 + '%'; q.style.background = col; bar.append(q); z.append(el('span', 'muted small', t), bar, el('span', 'p', pct1(v))); return z; };
+    b.append(kopf, zeile('Depot', x.w, 'var(--c-world)'), zeile('Risiko', x.risk, 'var(--accent)')); b.addEventListener('click', () => openSheet(x.r.id)); box.append(b); }); };
   tz($('rk-traeger'), m.traeger.slice(0, 6)); tz($('rk-traeger2'), m.traeger.slice(6)); $('rk-tm').hidden = m.traeger.length <= 6;
   const treiber = m.traeger.filter((x) => x.risk >= 4 && x.w > 0).sort((a, b) => b.risk / b.w - a.risk / a.w)[0];
   $('rk-traeger-satz').textContent = treiber && treiber.risk / treiber.w > 1.4 ? `${treiber.r.kurz || treiber.r.name} macht nur ${pct1(treiber.w)} deines Depots aus, bringt aber ${pct1(treiber.risk)} des Risikos.` : 'Kein Wert bringt deutlich mehr Risiko, als sein Gewicht erwarten lässt.';
