@@ -28,7 +28,7 @@ const KAT_COLOR = { ETF: 'var(--c-etf)', Aktie: 'var(--c-aktie)', Krypto: 'var(-
 /* ================= Zusatzdaten (nur auf diesem Gerät) ================= */
 // JPM-Einschätzungen je Position, Wertverlauf, Steuer-Einträge, Sparplan-Einstellungen
 // Private Daten (Dividenden, Käufe, Bargeld …) stehen NICHT im Code. Sie kommen mit dem Zugangscode aus der Google-Tabelle.
-const PRIV_LEER = { cash: [], kaeufe: {}, kaufSchaetz: {}, realisiert: [], geschlossen: [], zinsen: [], gebuehren: 0, kestBezahlt: 0, steuersatz: 0.26375, vorab: {}, dividenden: [], kiDefault: {}, divDefault: {}, hist: [], weltkurse: {} };
+const PRIV_LEER = { cash: [], kaeufe: {}, kaufSchaetz: {}, realisiert: [], geschlossen: [], zinsen: [], gebuehren: 0, kestBezahlt: 0, steuersatz: 0.26375, vorab: {}, dividenden: [], kiDefault: {}, divDefault: {}, hist: [], weltkurse: {}, risikodaten: null, depotverlauf: [] };
 let PRIV = { ...PRIV_LEER, ...LS.get('dj_privat', {}) };
 let extra = LS.get('dj_extra', {});          // { [id]: { jpm, jpmZiel, jpmDatum } }
 let hist = LS.get('dj_hist', null);          // [{ d, w, e, world }]
@@ -206,8 +206,7 @@ function render() {
 
   // Risiko auf Übersicht
   const hr = $('home-risk-list'); hr.replaceChildren();
-  const nPr = c.risiko.filter((r) => r.status === 'Prüfen').length, nBe = c.risiko.filter((r) => r.status === 'Beobachten').length;
-  $('s-risk').textContent = nPr ? nPr + ' prüfen' : nBe ? nBe + ' beobachten' : 'Alles OK'; $('s-risk').className = 'acc-s ' + (nPr ? 'neg' : nBe ? 'warn' : 'pos');
+  if (c.rows.length) { const st = risikoStufe(c); $('s-risk').textContent = st.stufe + ' · ' + st.score; $('s-risk').className = 'acc-s ' + st.cls; }
   const top = c.risiko.filter((r) => r.status !== 'OK').slice(0, 4);
   if (!top.length) hr.append(el('p', 'empty', 'Alles im grünen Bereich.'));
   top.forEach((r) => {
@@ -539,8 +538,9 @@ function renderAnalyse(c) {
   renderDivTax();
 }
 
-let range = LS.get('dj_range', '3M');
-const YRANGE = { '1W': '1mo', '2W': '1mo', '3M': '3mo', '1J': '1y', '5J': '5y' };
+const RANGES = { '1M': 31, '3M': 91, '1J': 365, Start: 0 };
+let range = LS.get('dj_range', 'Start');
+if (!(range in RANGES)) range = 'Start';
 const remote = {}, remoteFail = {};
 ['1mo', '3mo', '1y', '5y'].forEach((r) => { const c = LS.get('dj_verlauf_' + r, null); if (c && Date.now() - new Date(c.zeit).getTime() < 6 * 3600e3) remote[r] = c; });
 async function loadVerlauf(r) {
@@ -552,46 +552,88 @@ async function loadVerlauf(r) {
     render();
   } catch (err) { remoteFail[r] = err.message; drawChart(); }
 }
-const RANGES = { '1W': 7, '2W': 14, '3M': 91, '1J': 365, '5J': 1826 };
 document.querySelectorAll('#ranges button').forEach((b) => b.addEventListener('click', () => { range = b.dataset.r; LS.set('dj_range', range); drawChart(); }));
+
+// Alle echten Zahlungen: Käufe negativ, Verkäufe/Dividenden/Zinsen positiv
+function alleZahlungen(c) {
+  return [...c.rows.flatMap((r) => kaufFlows(r)), ...dv.eintraege.filter((e) => e.art === 'bar').map((e) => ({ d: e.datum, v: Number(e.betrag) })),
+    ...PRIV.realisiert.filter((x) => !x.cf).map((x) => ({ d: x.d, v: x.eur })), ...PRIV.geschlossen.map(([d, v]) => ({ d, v: -v })), ...PRIV.zinsen.map((x) => ({ d: x[0], v: x[1] }))]
+    .filter((x) => x.d <= today()).sort((a, b) => (a.d < b.d ? -1 : 1));
+}
+// Echter Depotwert je Tag: gespeicherter Verlauf mit den damaligen Stückzahlen, danach Backend-Kurse abzüglich späterer Käufe
+function echterVerlauf(c) {
+  const alt = PRIV.depotverlauf || [];
+  if (!alt.length) return [];
+  const pts = alt.map(([d, w, world]) => ({ d, w, world }));
+  const letzter = pts[pts.length - 1].d, world = c.rows.find((r) => r.id === 'world');
+  const kaeufe = c.rows.flatMap((r) => kaufFlows(r));
+  ((remote['1y'] && remote['1y'].punkte) || []).filter((x) => x.d > letzter && x.d < today() && x.world).forEach((x) => pts.push({ d: x.d, w: x.w + kaeufe.filter((f) => f.d > x.d).reduce((a, f) => a + f.v, 0), world: x.world }));
+  if (world && world.kurs && c.total) { while (pts.length && pts[pts.length - 1].d >= today()) pts.pop(); pts.push({ d: today(), w: c.total, world: world.kurs }); }
+  return pts;
+}
+// Gewinn in Euro ab Beginn des Zeitraums: dein Depot und dasselbe Geld im MSCI World
+function gewinnVerlauf(c, tage) {
+  const alle = echterVerlauf(c);
+  if (alle.length < 2) return null;
+  const von = tage ? new Date(Date.now() - tage * 864e5).toISOString().slice(0, 10) : '';
+  let s = alle.findIndex((p) => p.d >= von); if (tage && s > 0 && alle[s].d > von) s--;
+  const pts = alle.slice(Math.max(0, s)), p0 = pts[0], ganz = !tage;
+  const fl = alleZahlungen(c).filter((x) => ganz || x.d > p0.d).map((x) => ({ ...x, k: weltKurs(x.d) }));
+  if (fl.some((x) => !x.k)) return null;
+  const w0 = ganz ? 0 : p0.w, u0 = ganz ? 0 : p0.w / p0.world;
+  let n = 0, ein = 0, u = u0;
+  const out = pts.map((p) => { while (n < fl.length && fl[n].d <= p.d) { ein -= fl[n].v; u -= fl[n].v / fl[n].k; n++; } return { d: p.d, t: new Date(p.d).getTime(), w: p.w, ein, g: p.w - w0 - ein, gw: u * p.world - w0 - ein }; });
+  const t0 = out[0].t, T = Math.max(1, out[out.length - 1].t - t0);
+  const kapital = w0 - fl.reduce((a, x) => a + x.v * Math.max(0, 1 - (new Date(x.d).getTime() - t0) / T), 0);
+  return { pts: out, kapital, w0 };
+}
+let chartTouch = {};
+['touchstart', 'touchmove', 'touchend', 'touchcancel', 'mousemove', 'mouseleave'].forEach((n) => $('chart').addEventListener(n, (e) => { if (chartTouch[n]) chartTouch[n](e); }, { passive: false }));
+$('chart').addEventListener('contextmenu', (e) => e.preventDefault());
 function drawChart() {
-  const svg = $('chart'); svg.replaceChildren();
-  const NS = 'http://www.w3.org/2000/svg';
-  const W = 320, H = 140, P = 6;
+  const c = compute(state); if (!c.rows.length) return;
+  const svg = $('chart'), chg = $('chart-chg'), info = $('chart-info'); svg.replaceChildren(); chartTouch = {}; $('chart-tag').textContent = '';
   document.querySelectorAll('#ranges button').forEach((b) => b.classList.toggle('active', b.dataset.r === range));
-  const von = new Date(Date.now() - RANGES[range] * 864e5).toISOString().slice(0, 10);
-  // Echte Verläufe vom Backend (heutige Stückzahlen × historische Kurse); sonst die lokal gespeicherten Tage
-  const yr = YRANGE[range];
-  const rem = remote[yr];
-  if (!rem && !remoteFail[yr]) loadVerlauf(yr);
-  const echt = rem && rem.punkte && rem.punkte.length > 1;
-  const pts = echt ? rem.punkte.filter((h) => h.d >= von).map((h) => ({ d: h.d, w: h.w, e: 0, world: h.world })) : hist.filter((h) => h.d >= von);
-  const chg = $('chart-chg');
-  const luecke = echt ? (rem.fehlend && rem.fehlend.length ? ` Ohne: ${rem.fehlend.join(', ')}.` : '') + ' Berechnet mit deinen heutigen Stückzahlen.'
-    : (remoteFail[yr] === 'lädt' ? ' Lade Kursverlauf …' : hist.length && hist[0].d > von ? ` Daten gibt es erst seit ${dDate(hist[0].d)} (Backend-Verlauf noch nicht eingerichtet).` : '');
-  if (pts.length < 2) { chg.textContent = ''; $('chart-info').textContent = `Für diesen Zeitraum ist erst ${pts.length} Tag gespeichert – ab jetzt kommt bei jeder Aktualisierung ein Tag dazu.${luecke}`; return; }
-  const s0 = pts[0], s1 = pts[pts.length - 1];
-  const dG = (s1.w - s1.e) - (s0.w - s0.e), dP = s0.w ? (dG / s0.w) * 100 : 0;
-  // Beide Linien in % seit Beginn des Zeitraums: Depot ohne Einzahlungen, MSCI World über den ETF-Kurs
-  const dep = pts.map((p) => (s0.w ? (((p.w - p.e) - (s0.w - s0.e)) / s0.w) * 100 : 0));
-  const hatWorld = pts.every((p) => p.world) && s0.world;
-  const wld = hatWorld ? pts.map((p) => (p.world / s0.world - 1) * 100) : [];
-  const all = [0, ...dep, ...wld];
-  let min = Math.min(...all), max = Math.max(...all);
-  const pad = Math.max(0.5, (max - min) * 0.1); min -= pad; max += pad;
-  const x = (i) => P + (i / (pts.length - 1)) * (W - 2 * P);
-  const y = (v) => H - P - ((v - min) / (max - min)) * (H - 2 * P);
-  const path = (arr) => arr.map((v, i) => (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(v).toFixed(1)).join(' ');
-  const mk = (d, stroke, dash, w) => { const p = document.createElementNS(NS, 'path'); p.setAttribute('d', d); p.setAttribute('fill', 'none'); p.setAttribute('stroke', stroke); p.setAttribute('stroke-width', w || '2'); p.setAttribute('stroke-linejoin', 'round'); if (dash) p.setAttribute('stroke-dasharray', '3 4'); svg.append(p); };
-  mk(`M${P} ${y(0).toFixed(1)} L${W - P} ${y(0).toFixed(1)}`, 'var(--line)', true, '1');
-  if (hatWorld) mk(path(wld), 'var(--c-world)', false, '1.5');
-  mk(path(dep), 'var(--accent)', false, '2');
-  const dW = hatWorld ? wld[wld.length - 1] : null;
-  const zeile = (col, t, v) => { const z = el('div', 'chl'); const sw = el('span', 'sw'); sw.style.background = col; z.append(sw, el('span', null, t), el('span', 'val ' + pc(v), sPct(v))); return z; };
-  chg.replaceChildren(zeile('var(--accent)', echt ? 'Deine heutigen Positionen' : 'Dein Depot (ohne Einzahlungen)', dP), ...(hatWorld ? [zeile('var(--c-world)', 'MSCI World', dW)] : []));
-  const a = pts[0], b = pts[pts.length - 1];
-  const vorne = hatWorld ? (dP >= dW ? ` Du liegst ${sPct(dP - dW).replace('+', '')}-Punkte vorne.` : ` Du liegst ${sPct(dP - dW).replace('−', '')}-Punkte hinten.`) : '';
-  $('chart-info').textContent = `${dDate(a.d)} → ${dDate(b.d)}: Wert ${eur0(a.w)} → ${eur0(b.w)}, ${echt ? 'Veränderung' : 'Kursgewinn'} ${sEur(dG)}.${vorne}${luecke}`;
+  const letzter = (PRIV.depotverlauf || []).slice(-1)[0];
+  if (letzter && Date.now() - new Date(letzter[0]).getTime() > 3 * 864e5 && !remote['1y'] && !remoteFail['1y']) loadVerlauf('1y');
+  const v = gewinnVerlauf(c, RANGES[range]);
+  if (!v) { chg.replaceChildren(); $('chart-von').textContent = $('chart-bis').textContent = ''; info.textContent = PRIV.depotverlauf && PRIV.depotverlauf.length ? 'Lade Kursverlauf …' : 'Noch kein Verlauf geladen. Zieh nach unten zum Aktualisieren.'; if (!remote['5y'] && !remoteFail['5y']) loadVerlauf('5y'); return; }
+  const p = v.pts, z = p[p.length - 1], ganz = range === 'Start';
+  const vv = ganz ? weltVergleich(c) : null;
+  if (vv && !vv.fehlt) z.gw = z.g - vv.diff; // gleiche Zahl wie im Tab Analyse
+  const NS = 'http://www.w3.org/2000/svg', W = 320, H = 150, P = 6;
+  const all = [0, ...p.map((x) => x.g), ...p.map((x) => x.gw)];
+  let min = Math.min(...all), max = Math.max(...all); const pad = Math.max(10, (max - min) * 0.08); min -= pad; max += pad;
+  const x = (t) => P + ((t - p[0].t) / Math.max(1, z.t - p[0].t)) * (W - 2 * P), y = (g) => H - P - ((g - min) / (max - min)) * (H - 2 * P);
+  const mk = (n, at) => { const e = document.createElementNS(NS, n); Object.entries(at).forEach(([k, q]) => e.setAttribute(k, q)); svg.append(e); return e; };
+  const pfad = (key) => p.map((q, i) => (i ? 'L' : 'M') + x(q.t).toFixed(1) + ' ' + y(q[key]).toFixed(1)).join('');
+  mk('path', { d: `M${P} ${y(0).toFixed(1)}H${W - P}`, stroke: '#4a463a', 'stroke-width': 1, 'stroke-dasharray': '2 4' });
+  mk('path', { d: pfad('gw'), fill: 'none', stroke: 'var(--c-world)', 'stroke-width': 1.6, 'stroke-linejoin': 'round' });
+  mk('path', { d: pfad('g'), fill: 'none', stroke: 'var(--accent)', 'stroke-width': 2.2, 'stroke-linejoin': 'round' });
+  const strich = mk('path', { d: '', stroke: 'var(--fg)', 'stroke-width': 0.8, opacity: 0.6 }), k1 = mk('circle', { r: 3.5, fill: 'var(--c-world)' }), k2 = mk('circle', { r: 3.5, fill: 'var(--accent)' });
+  const zeile = (col, t, g, sub) => { const q = el('div', 'chl'), sw = el('span', 'sw'); sw.style.background = col; q.append(sw, el('span', null, t), el('span', 'val ' + pc(g), sEur0(g) + sub)); return q; };
+  const zeige = (q, fertig) => {
+    k1.setAttribute('cx', x(q.t)); k1.setAttribute('cy', y(q.gw)); k2.setAttribute('cx', x(q.t)); k2.setAttribute('cy', y(q.g)); strich.setAttribute('d', fertig ? '' : `M${x(q.t)} ${P}V${H - P}`);
+    const pz = (g, izf) => (!fertig ? '' : ganz ? (vv && izf != null ? ` · ${sPct1(izf * 100).replace('+', '')} p. a.` : '') : v.kapital > 0 ? ' · ' + sPct1((g / v.kapital) * 100) : '');
+    chg.replaceChildren(zeile('var(--accent)', 'Dein Depot', q.g, pz(q.g, vv && vv.izf)), zeile('var(--c-world)', 'MSCI World', q.gw, pz(q.gw, vv && vv.izfWelt)));
+    const df = q.g - q.gw, ein = q.ein;
+    $('chart-tag').textContent = fertig ? '' : dDate(q.d);
+    info.textContent = fertig ? `Mit gleichem Geld im MSCI World hättest du ${eur0(Math.abs(df))} ${df >= 0 ? 'weniger' : 'mehr'}. ` + (ganz ? `Netto eingezahlt: ${eur0(ein)}.` : `Depotwert ${eur0(v.w0)} → ${eur0(q.w)}, neu eingezahlt ${eur0(ein)}.`)
+      : `Depotwert ${eur0(q.w)}, netto eingezahlt ${eur0(ein + v.w0)}. ${eur0(Math.abs(df))} ${df >= 0 ? 'vor' : 'hinter'} dem World.`;
+  };
+  zeige(z, true); $('chart-von').textContent = dDate(p[0].d); $('chart-bis').textContent = 'heute';
+  // Kurve entlangfahren: Finger halten und ziehen (oder Maus darüber)
+  const an = (cx) => { const b = svg.getBoundingClientRect(), t = p[0].t + (((cx - b.left) / b.width * W - P) / (W - 2 * P)) * (z.t - p[0].t); let n = p[0]; p.forEach((q) => { if (Math.abs(q.t - t) < Math.abs(n.t - t)) n = q; }); zeige(n, false); };
+  let aktiv = false, x0 = 0, y0 = 0, halte = 0;
+  const aus = () => { clearTimeout(halte); aktiv = false; zeige(z, true); };
+  chartTouch.touchstart = (e) => { if (e.touches.length > 1) { aus(); return; } const f = e.touches[0]; x0 = f.clientX; y0 = f.clientY; clearTimeout(halte); halte = setTimeout(() => { aktiv = true; an(x0); }, 130); };
+  chartTouch.touchmove = (e) => {
+    const f = e.touches[0], dx = Math.abs(f.clientX - x0), dy = Math.abs(f.clientY - y0);
+    if (!aktiv) { if (dy > 8 && dy > dx) { clearTimeout(halte); return; } if (dx > 6) { clearTimeout(halte); aktiv = true; } }
+    if (aktiv) { if (e.cancelable) e.preventDefault(); e.stopPropagation(); an(f.clientX); }
+  };
+  chartTouch.touchend = chartTouch.touchcancel = chartTouch.mouseleave = aus;
+  chartTouch.mousemove = (e) => an(e.clientX);
 }
 
 function saveSnapshot(c) {
@@ -919,63 +961,134 @@ function branchenOf(r) {
   if (ETF_BRANCHEN[isin]) { const m = { ...ETF_BRANCHEN[isin] }; const rest = 100 - Object.values(m).reduce((a, b) => a + b, 0); if (rest > 0) m.Sonstige = rest; return m; }
   return { [BRANCHE[isin] || 'Sonstige']: 100 };
 }
-// Faustregel für den Krisentest: wie stark eine Position bei -20 % Markt ungefähr fällt
-const KRISE = (r) => (r.kategorie === 'Krypto' ? 2.5 : r.kategorie === 'ETF' ? 1 : r.risiko === 'hoch' ? 1.6 : r.risiko === 'mittel' ? 1.2 : 0.9);
+// Reserve-Werte, wenn für eine Position (noch) keine gemessenen Risikodaten da sind
+const KRISE = (r) => (r.kategorie === 'Krypto' ? 1.5 : r.kategorie === 'ETF' ? 1 : r.risiko === 'hoch' ? 1.6 : r.risiko === 'mittel' ? 1.2 : 0.9);
+const VOL_ERS = (r) => (r.kategorie === 'Krypto' ? 50 : r.kategorie === 'ETF' ? 15 : r.risiko === 'hoch' ? 55 : r.risiko === 'mittel' ? 35 : 24);
+const linie = (x, pts) => { if (x <= pts[0][0]) return pts[0][1]; for (let i = 1; i < pts.length; i++) if (x <= pts[i][0]) { const [a, b] = [pts[i - 1], pts[i]]; return a[1] + ((x - a[0]) / (b[0] - a[0])) * (b[1] - a[1]); } return pts[pts.length - 1][1]; };
+const minus = (t) => String(t).replace('-', '−');
+
+// Risiko des Depots: heutige Gewichte × gemessene Schwankungen, Zusammenhänge und Krisen-Verluste
+function risikoModell(c) {
+  const D = PRIV.risikodaten || { ids: [], vol: [], korr: [], krise: [], krisen: [] };
+  const ix = c.rows.map((r) => D.ids.indexOf(r.id));
+  const w = c.rows.map((r) => (c.total ? r.wert / c.total : 0));
+  const vol = c.rows.map((r, i) => (ix[i] >= 0 ? D.vol[ix[i]] : VOL_ERS(r)));
+  const krise = c.rows.map((r, i) => (ix[i] >= 0 ? D.krise[ix[i]] : KRISE(r)));
+  const korr = (a, b) => { if (a === b) return 1; const x = ix[a], y = ix[b]; if (x < 0 || y < 0) return 0.45; return x > y ? D.korr[x][y] : D.korr[y][x]; };
+  const cw = w.map((_, a) => w.reduce((s, wb, b) => s + wb * vol[a] * vol[b] * korr(a, b), 0));
+  const vari = w.reduce((s, wa, a) => s + wa * cw[a], 0);
+  const wi = D.ids.indexOf('world');
+  const welt = wi >= 0 ? D.vol[wi] : 15;
+  return {
+    D, vol: Math.sqrt(vari), welt, einzeln: w.reduce((s, wa, a) => s + wa * vol[a], 0),
+    traeger: c.rows.map((r, a) => ({ r, w: w[a] * 100, risk: vari ? ((w[a] * cw[a]) / vari) * 100 : 0, vol: vol[a] })).sort((x, y) => y.risk - x.risk),
+    crash: (fall) => c.rows.reduce((s, r, a) => s + r.wert * Math.min(0.95, fall * krise[a]), 0),
+    krisen: (D.krisen || []).map((k) => ({ ...k, welt: wi >= 0 ? k.r[wi] : null, eur: c.rows.reduce((s, r, a) => s + r.wert * (ix[a] >= 0 ? k.r[ix[a]] / 100 : ((wi >= 0 ? k.r[wi] : -20) / 100) * krise[a]), 0) })),
+    ohneDaten: c.rows.filter((_, i) => ix[i] < 0).map((r) => r.kurz || r.name)
+  };
+}
+const verteilung = (c, fn) => { const m = {}; c.rows.forEach((r) => Object.entries(fn(r)).forEach(([k, p]) => { m[k] = (m[k] || 0) + (r.wert * p) / 100; })); return Object.entries(m).map(([k, x]) => ({ k, a: c.total ? (x / c.total) * 100 : 0 })).sort((a, b) => b.a - a.a); };
+function risikoStufe(c) {
+  const m = risikoModell(c);
+  const einzel = c.rows.filter((r) => r.kategorie !== 'ETF').sort((a, b) => b.anteil - a.anteil)[0];
+  const ki = kiStats(c).pct, usa = (verteilung(c, laenderOf).find((x) => x.k === 'USA') || { a: 0 }).a;
+  const f = m.welt ? m.vol / m.welt : 1;
+  const fx = f.toFixed(1).replace('.', ',');
+  const teile = [
+    { k: 'Schwankung', g: 0.35, v: fx + '× World', p: linie(f, [[0, 0], [1, 40], [1.3, 60], [2, 100]]), kurz: 'die Schwankung', t: `Dein Depot schwankt ${fx}-mal so stark wie der MSCI World (${pct1(m.vol)} statt ${pct1(m.welt)} im Jahr). Ohne Streuung wären es ${pct1(m.einzeln)}.` },
+    { k: 'Größter Einzelwert', g: 0.2, v: einzel ? pct1(einzel.anteil) : '0 %', p: linie(einzel ? einzel.anteil : 0, [[0, 0], [10, 60], [20, 100]]), kurz: 'ein großer Einzelwert', t: einzel ? `${einzel.kurz || einzel.name} ist dein größter Einzelwert. Fällt er um die Hälfte, verlierst du ${eur0(einzel.wert / 2)}. Grenze: 10 %.` : 'Du hast keine Einzelwerte.' },
+    { k: 'KI-Abhängigkeit', g: 0.15, v: pct1(ki), p: linie(ki, [[0, 0], [40, 60], [70, 100]]), kurz: 'die KI-Abhängigkeit', t: `So viel deines Depots hängt geschätzt am KI-Boom, auch über die ETFs. Fallen KI-Werte um 40 %, kostet das rund ${eur0(((c.total * ki) / 100) * 0.4)}. Grenze: 40 %.` },
+    { k: 'USA und Dollar', g: 0.15, v: pct1(usa), p: linie(usa, [[0, 0], [65, 60], [90, 100]]), kurz: 'der hohe USA-Anteil', t: `Verliert der Dollar 10 % zum Euro, kostet das rund ${eur0(((c.total * usa) / 100) * 0.1)}, auch wenn die Aktien stabil bleiben. Grenze: 65 %.` },
+    { k: 'Spekulatives', g: 0.15, v: pct1(c.spek), p: linie(c.spek, [[0, 0], [10, 60], [20, 100]]), kurz: 'der spekulative Anteil', t: `${c.rows.filter((r) => r.spekulativ).map((r) => r.kurz || r.name).join(', ') || 'Nichts'} – im schlimmsten Fall ist dieses Geld weg: ${eur0((c.total * c.spek) / 100)}. Grenze: 10 %.` }
+  ];
+  const score = Math.round(teile.reduce((a, x) => a + x.p * x.g, 0));
+  const stufe = score < 25 ? 'Niedrig' : score < 45 ? 'Moderat' : score < 60 ? 'Erhöht' : 'Hoch';
+  return { m, teile, score, stufe, usa, ki, col: score < 45 ? 'var(--green)' : score < 60 ? 'var(--amber)' : 'var(--red)', cls: score < 45 ? 'pos' : score < 60 ? 'warn' : 'neg' };
+}
+const ampel = (p) => (p >= 60 ? 'var(--red)' : p >= 40 ? 'var(--amber)' : 'var(--green)');
+const rkOffen = new Set();
+let crashFall = 30;
+
+function zeichneGauge(st) {
+  const svg = $('rk-gauge'); svg.replaceChildren(); svg.setAttribute('aria-label', `Risikostufe ${st.stufe}, ${st.score} von 100`);
+  const punkt = (p, rad) => { const a = Math.PI * (1 - p / 100); return [100 + rad * Math.cos(a), 100 - rad * Math.sin(a)]; };
+  const mk = (n, at) => { const x = document.createElementNS('http://www.w3.org/2000/svg', n); Object.entries(at).forEach(([k, v]) => x.setAttribute(k, v)); svg.append(x); };
+  [[0, 25, 'var(--green)', 0.55], [25, 45, 'var(--green)', 1], [45, 60, 'var(--amber)', 1], [60, 100, 'var(--red)', 1]].forEach(([a, b, col, sat]) => {
+    const [x0, y0] = punkt(a + 0.7, 88), [x1, y1] = punkt(b - 0.7, 88);
+    mk('path', { d: `M${x0} ${y0}A88 88 0 0 1 ${x1} ${y1}`, fill: 'none', stroke: col, 'stroke-width': 7, opacity: st.score >= a && (st.score < b || b === 100) ? 1 : 0.22 * sat });
+  });
+  const [x, y] = punkt(st.score, 88); mk('circle', { cx: x, cy: y, r: 7.5, fill: 'var(--fg)', stroke: 'var(--card)', 'stroke-width': 4 });
+}
+function zeigeCrash(c, m) {
+  const f = crashFall / 100, v = m.crash(f), rest = c.total - v, p = c.total ? v / c.total : 0;
+  const cs = cash.reduce((a, x) => a + Number(x.betrag || 0), 0);
+  $('rk-sv').textContent = '−' + crashFall + ' %'; $('rk-slider').value = crashFall;
+  $('rk-crash').textContent = '−' + eur0(v); $('rk-crash2').textContent = `−${pct1(p * 100)} · dein Depot wäre noch ${eur0(rest)} wert`;
+  const l = $('rk-crash-kv'); l.replaceChildren(kv('Nötig, um das aufzuholen', rest > 0 ? '+' + pct1((v / rest) * 100) : '—'));
+  if (cs) l.append(kv('Mit deinem Bargeld', `nur −${pct1((v / (c.total + cs)) * 100)}`));
+}
+$('rk-slider').addEventListener('input', (e) => { crashFall = Number(e.target.value); const c = compute(state); zeigeCrash(c, risikoModell(c)); });
 
 function renderRisk(c) {
-  // Kennzahlen
-  const verteil = (fn) => { const m = {}; c.rows.forEach((r) => Object.entries(fn(r)).forEach(([k, p]) => { m[k] = (m[k] || 0) + (r.wert * p) / 100; })); return Object.entries(m).map(([k, w]) => ({ k, a: c.total ? (w / c.total) * 100 : 0 })).sort((a, b) => b.a - a.a); };
-  const br = verteil(branchenOf), la = verteil(laenderOf);
-  const tech = (br.find((x) => x.k === 'Tech & Kommunikation') || { a: 0 }).a;
-  const usa = (la.find((x) => x.k === 'USA') || { a: 0 }).a;
-  const einzelMax = c.rows.filter((r) => r.kategorie !== 'ETF').sort((a, b) => b.anteil - a.anteil)[0];
-  const krise = c.rows.reduce((a, r) => a + r.wert * 0.2 * KRISE(r), 0);
-  const km = $('risk-kpis'), km2 = $('risk-kpis2'); km.replaceChildren(); km2.replaceChildren();
-  const HAUPT = ['Krisentest: Markt −20 %', 'USA-Anteil', 'KI-Abhängigkeit', 'Größte Einzelposition'];
-  const kpi = (label, value, bad, sub) => { const d = el('div', 'stat'); d.append(el('span', null, label), el('b', bad ? 'neg' : null, value)); if (sub) d.append(el('span', null, sub)); (HAUPT.includes(label) ? km : km2).append(d); };
-  kpi('Krisentest: Markt −20 %', '−' + eur0(krise), false, 'ca. ' + pct1(c.total ? (krise / c.total) * 100 : 0) + ' deines Depots');
-  kpi('Spekulativ', pct1(c.spek), c.spek > 10, 'Ziel max. 10 %');
-  kpi('USA-Anteil', pct1(usa), usa > 65, 'Warnung ab 65 %');
-  kpi('Tech & Kommunikation', pct1(tech), tech > 35, 'Warnung ab 35 %');
-  const kiS = kiStats(c);
-  kpi('KI-Abhängigkeit', pct1(kiS.pct), kiS.pct > 40, 'Warnung ab 40 %');
-  if (einzelMax) kpi('Größte Einzelposition', pct1(einzelMax.anteil), einzelMax.anteil > 10, einzelMax.kurz || einzelMax.name);
-  // Echte Kennzahlen aus den Kursverläufen (Backend-Aktion "verlauf")
+  if (!c.rows.length) return;
+  const st = risikoStufe(c), m = st.m;
   ['1y', '5y'].forEach((r) => { if (!remote[r] && !remoteFail[r]) loadVerlauf(r); });
-  const statsOf = (pts, perYear) => {
-    if (!pts || pts.length < 10) return null;
-    const ret = (key) => pts.slice(1).map((p, i) => p[key] / pts[i][key] - 1);
-    const vol = (arr) => { const m = arr.reduce((a, b) => a + b, 0) / arr.length; return Math.sqrt(arr.reduce((a, b) => a + (b - m) ** 2, 0) / (arr.length - 1)) * Math.sqrt(perYear) * 100; };
-    const dd = (key) => { let peak = -Infinity, worst = 0; pts.forEach((p) => { peak = Math.max(peak, p[key]); worst = Math.min(worst, p[key] / peak - 1); }); return worst * 100; };
-    return { vol: vol(ret('w')), volW: vol(ret('world')), dd: dd('w'), ddW: dd('world') };
-  };
-  const j1 = statsOf(remote['1y'] && remote['1y'].punkte, 252), j5 = statsOf(remote['5y'] && remote['5y'].punkte, 52);
-  if (j1) kpi('Schwankung (1 Jahr)', pct1(j1.vol), j1.vol > j1.volW * 1.3, 'MSCI World: ' + pct1(j1.volW));
-  else kpi('Schwankung (1 Jahr)', '—', false, 'wird geladen');
-  if (j5) kpi('Max. Rückgang (5 Jahre)', pct1(j5.dd).replace('-', '−'), j5.dd < j5.ddW * 1.3, 'MSCI World: ' + pct1(j5.ddW).replace('-', '−'));
-  else kpi('Max. Rückgang (5 Jahre)', '—', false, 'wird geladen');
-  kpi('Positionen „Prüfen“', String(c.risiko.filter((r) => r.status === 'Prüfen').length), false, 'von ' + c.risiko.length);
 
-  // To-dos
-  const todos = [];
-  c.risiko.filter((r) => r.perf <= -20).forEach((r) => todos.push({ p: 1, t: `${r.kurz || r.name}: These prüfen – ${sPct(r.perf)} seit Kauf. Gilt sie noch? Wenn nein, verkaufen und Verlust verrechnen.`, id: r.id }));
-  c.risiko.filter((r) => r.jpm === 'Underweight').forEach((r) => todos.push({ p: 1, t: `${r.kurz || r.name}: JP Morgan rät zum Untergewichten – nicht aufstocken.`, id: r.id }));
-  if (c.spek > 10) todos.push({ p: 1, t: `Spekulativer Anteil ${pct1(c.spek)} – über 10 %: spekulative Werte nicht aufstocken.` });
-  c.risiko.filter((r) => r.perf >= 50 && r.anteil >= 6).forEach((r) => todos.push({ p: 2, t: `${r.kurz || r.name}: ${sPct(r.perf)} im Plus bei ${pct1(r.anteil)} – Gewinn absichern (Stop-Loss oder Teilverkauf) erwägen.`, id: r.id }));
-  if (usa > 65 || tech > 35) todos.push({ p: 2, t: `Klumpen: ${usa > 65 ? 'USA ' + pct1(usa) : ''}${usa > 65 && tech > 35 ? ', ' : ''}${tech > 35 ? 'Tech ' + pct1(tech) : ''} – neues Geld nicht in US-Tech-Einzelwerte.` });
-  const kiP = kiStats(c).pct;
-  if (kiP > 40) todos.push({ p: 2, t: `KI-Abhängigkeit ${pct1(kiP)} – über 40 %: neues Geld nicht in KI-Werte, eher in Europa/EM oder andere Branchen.` });
-  const ohneThese = c.risiko.filter((r) => !r.geprueft).length;
-  if (ohneThese) todos.push({ p: 3, t: `${ohneThese} Thesen noch nie geprüft – einmal durchgehen und „These heute geprüft“ abhaken.` });
-  const ohneJpm = c.rows.filter((r) => r.kategorie === 'Aktie' && !r.jpm).length;
-  if (ohneJpm) todos.push({ p: 3, t: `JP-Morgan-Einstufung für ${ohneJpm} Aktien eintragen.` });
-  const tl = $('todo-list'); tl.replaceChildren();
-  todos.sort((a, b) => a.p - b.p).slice(0, 6).forEach((x) => {
-    const b = el('button', 'todo'); const d = el('span', 'dot'); d.style.marginLeft = '0';
-    d.style.background = x.p === 1 ? 'var(--red)' : x.p === 2 ? 'var(--amber)' : 'var(--muted)';
-    b.append(d, el('span', null, x.t)); if (x.id) b.addEventListener('click', () => openSheet(x.id)); tl.append(b);
+  // Stufe
+  zeichneGauge(st);
+  $('rk-stufe').textContent = st.stufe; $('rk-stufe').className = st.cls; $('rk-score').textContent = st.score + ' von 100';
+  const max = [...st.teile].sort((a, b) => b.p - a.p)[0];
+  const f = m.vol / m.welt;
+  $('rk-satz').textContent = `Dein Depot schwankt ${f > 1.08 ? 'stärker als' : f < 0.92 ? 'weniger als' : 'etwa so stark wie'} der MSCI World.` + (max.k === 'Schwankung' ? ` Vor allem wegen ${m.traeger.filter((x) => x.risk > x.w && x.risk >= 4).sort((a, b) => (b.risk - b.w) - (a.risk - a.w)).slice(0, 2).map((x) => x.r.kurz || x.r.name).join(' und ') || 'der Einzelwerte'}.` : ` Am kritischsten ist ${max.kurz}.`);
+  $('rk-vol').textContent = '±' + pct1(m.vol); $('rk-vol2').textContent = '±' + eur0((c.total * m.vol) / 100);
+  $('rk-monat').textContent = '−' + eur0(((c.total * m.vol) / 100 / Math.sqrt(12)) * 1.645);
+  const gv = gewinnVerlauf(c, 0);
+  if (gv) { let hoch = 0, tief = 0, wann = ''; gv.pts.forEach((x) => { hoch = Math.max(hoch, x.g); if (x.g - hoch < tief) { tief = x.g - hoch; wann = x.d; } }); $('rk-dd').textContent = minus(sEur0(tief)); $('rk-dd2').textContent = wann ? 'bis ' + new Date(wann).toLocaleDateString('de-DE', { month: 'short', year: 'numeric' }) : ''; }
+  const tl0 = $('rk-teile'); tl0.replaceChildren();
+  st.teile.forEach((t) => {
+    const d = el('div', 'rt'), b = el('button'), bar = el('div', 'wbar'), i = el('i'), p = el('p', null, t.t);
+    b.type = 'button'; i.style.width = Math.max(4, t.p) + '%'; i.style.background = ampel(t.p); bar.append(i);
+    b.append(el('span', null, t.k), el('span', 'v', t.v), bar); p.hidden = !rkOffen.has(t.k); b.setAttribute('aria-expanded', String(!p.hidden));
+    b.addEventListener('click', () => { p.hidden = !p.hidden; b.setAttribute('aria-expanded', String(!p.hidden)); if (p.hidden) rkOffen.delete(t.k); else rkOffen.add(t.k); });
+    d.append(b, p); tl0.append(d);
   });
-  if (!todos.length) tl.append(el('p', 'empty', 'Nichts zu tun – alles im grünen Bereich.'));
+
+  // Crash und echte Krisen
+  zeigeCrash(c, m);
+  const kl = $('rk-krisen'); kl.replaceChildren();
+  m.krisen.forEach((k) => {
+    const d = el('div', 'kr'), pz = c.total ? (k.eur / c.total) * 100 : 0;
+    d.append(el('span', null, k.n), el('span', 'r neg', minus(sEur0(k.eur))), el('span', 'muted small', k.z), el('span', 'r muted small', `${sPct1(pz)}${k.welt != null ? ' · World ' + sPct1(k.welt) : ''}`)); kl.append(d);
+  });
+  if (!m.krisen.length) kl.append(el('p', 'empty', 'Noch keine Krisendaten geladen.'));
+
+  // Risikoträger
+  const tz = (box, liste) => { box.replaceChildren(); const mx = Math.max(1, ...m.traeger.map((x) => Math.max(x.w, x.risk))); liste.forEach((x) => {
+    const b = el('button', 'tr'), z = el('div', 'zwei'), a = el('i'), q = el('i'); b.type = 'button';
+    a.style.width = (x.w / mx) * 100 + '%'; a.style.background = 'var(--c-world)'; q.style.width = (Math.max(0, x.risk) / mx) * 100 + '%'; q.style.background = x.risk > x.w * 1.5 && x.risk > 4 ? 'var(--red)' : 'var(--accent)';
+    z.append(a, q); b.append(el('span', 'n', x.r.kurz || x.r.name), z, el('span', 'p', eur0(x.risk).replace(/\s*€/, '') + ' %')); b.addEventListener('click', () => openSheet(x.r.id)); box.append(b); }); };
+  tz($('rk-traeger'), m.traeger.slice(0, 6)); tz($('rk-traeger2'), m.traeger.slice(6)); $('rk-tm').hidden = m.traeger.length <= 6;
+  const treiber = m.traeger.filter((x) => x.risk >= 4 && x.w > 0).sort((a, b) => b.risk / b.w - a.risk / a.w)[0];
+  $('rk-traeger-satz').textContent = treiber && treiber.risk / treiber.w > 1.4 ? `${treiber.r.kurz || treiber.r.name} macht nur ${pct1(treiber.w)} deines Depots aus, bringt aber ${pct1(treiber.risk)} des Risikos.` : 'Kein Wert bringt deutlich mehr Risiko, als sein Gewicht erwarten lässt.';
+
+  // To-dos: höchstens einer je Position
+  const todos = [], name = (r) => r.kurz || r.name;
+  const add = (p, t, s, id) => { if (!id || !todos.some((x) => x.id === id)) todos.push({ p, t, s, id }); };
+  c.risiko.filter((r) => r.perf <= -20).sort((a, b) => a.perf - b.perf).forEach((r) => add(1, `${name(r)}: These prüfen`, `${sPct1(r.perf)} seit Kauf${r.jpm === 'Underweight' ? ', JP Morgan rät zum Untergewichten' : ''}. Gilt dein Kaufgrund noch?`, r.id));
+  c.risiko.filter((r) => r.jpm === 'Underweight').forEach((r) => add(1, `${name(r)}: nicht aufstocken`, 'JP Morgan rät zum Untergewichten.', r.id));
+  st.teile.filter((t) => t.p >= 60).forEach((t) => add(1, `${t.k} über der Grenze`, `${t.v}. Neues Geld eher in andere Bereiche lenken.`));
+  if (treiber && treiber.risk / treiber.w >= 2) add(2, `${name(treiber.r)}: nicht aufstocken`, `Trägt ${pct1(treiber.risk)} des Risikos bei ${pct1(treiber.w)} Gewicht.`, treiber.r.id);
+  const br = verteilung(c, branchenOf), tech = (br.find((x) => x.k === 'Tech & Kommunikation') || { a: 0 }).a;
+  if (tech > 35) add(2, `Tech-Anteil ${pct1(tech)}`, 'Neues Geld nicht in weitere Tech-Einzelwerte.');
+  c.risiko.filter((r) => r.perf >= 50 && r.anteil >= 6).forEach((r) => add(2, `${name(r)}: Gewinn absichern?`, `${sPct1(r.perf)} im Plus bei ${pct1(r.anteil)} Gewicht. Stop-Loss oder Teilverkauf überlegen.`, r.id));
+  const ohneThese = c.risiko.filter((r) => !r.geprueft).length;
+  if (ohneThese) add(3, `${ohneThese} Kaufgründe noch nie geprüft`, 'Position öffnen und „These heute geprüft“ abhaken.');
+  const ohneJpm = c.rows.filter((r) => r.kategorie === 'Aktie' && !r.jpm).length;
+  if (ohneJpm) add(3, `JP-Morgan-Einstufung fehlt bei ${ohneJpm} Aktien`, 'Unter „Bearbeiten“ eintragen, wenn du sie nutzt.');
+  todos.sort((a, b) => a.p - b.p);
+  const tz2 = (box, liste) => { box.replaceChildren(); liste.forEach((x) => { const b = el('button', 'todo'), d = el('span', 'dot'), s = el('span'); b.type = 'button'; d.style.marginLeft = '0'; d.style.background = x.p === 1 ? 'var(--red)' : x.p === 2 ? 'var(--amber)' : 'var(--muted)'; s.append(el('b', null, x.t), el('small', null, x.s)); b.append(d, s); if (x.id) b.addEventListener('click', () => openSheet(x.id)); box.append(b); }); };
+  tz2($('todo-list'), todos.slice(0, 3)); tz2($('todo-rest'), todos.slice(3)); $('todo-mehr').hidden = todos.length <= 3; $('todo-n').textContent = String(todos.length - 3);
+  if (!todos.length) $('todo-list').append(el('p', 'empty', 'Nichts zu tun – alles im grünen Bereich.'));
 
   // Branchen
   if (br[0]) $('s-br').textContent = br[0].k + ' ' + pct1(br[0].a);
@@ -987,11 +1100,14 @@ function renderRisk(c) {
     bar.append(fill); row.append(el('span', 'n', x.k), bar, el('span', 'p', pct1(x.a))); bl.append(row);
   });
 
-  // Legende + kompakte Liste
+  // Positionen im Check
+  const nP = c.risiko.filter((r) => r.status === 'Prüfen').length; $('s-check').textContent = nP ? nP + ' prüfen' : 'OK'; $('s-check').className = 'acc-s ' + (nP ? 'neg' : 'pos');
   const lg = $('rcat-legend'); lg.replaceChildren();
   Object.entries(RCAT).forEach(([k, col]) => { const s = el('span', 'lg'); const sw = el('span', 'sw'); sw.style.background = col; s.append(sw, document.createTextNode(k)); lg.append(s); });
   const rl = $('risk-list'); rl.replaceChildren();
   c.risiko.forEach((r) => rl.append(riskRow(r)));
+  $('rk-info').textContent = (PRIV.risikodaten ? `Schwankungen und Zusammenhänge sind aus zwei Jahren Wochenkursen in Euro gemessen (Stand ${dDate(PRIV.risikodaten.stand)}) und werden mit deinen aktuellen Gewichten verrechnet. ` : 'Gemessene Risikodaten sind noch nicht geladen, deshalb gelten Faustregeln. ')
+    + 'Beim Crash-Regler zählt, wie stark jeder Wert in Corona-Crash und Zollschock im Vergleich zum MSCI World gefallen ist. Rocket Lab gab es beim Corona-Crash noch nicht, dort ist es geschätzt.' + (m.ohneDaten.length && PRIV.risikodaten ? ` Faustregel für: ${m.ohneDaten.join(', ')}.` : '');
 }
 
 /* ================= Navigation ================= */
